@@ -1,45 +1,30 @@
-# 🛠️ Painel de Suporte Técnico - Script Batch
+# Painel de Suporte 2.0
 
-Um **painel interativo** para técnicos de TI que precisam acelerar manutenções no Windows!  
-Tudo num só script, fácil de usar, direto ao ponto e com várias ferramentas essenciais para manter sistemas saudáveis. ⚡
+Painel em lote (`.bat`) para suporte técnico no Windows, organizado por categorias.
 
----
+## Como usar
 
-## 🚀 Funcionalidades principais
+1. Baixe `painel_de_suporte.bat`.
+2. Para ações de reparo, clique com o botão direito e escolha **Executar como administrador**.
+3. Escolha a categoria no menu.
 
-- ✅ **Execução como administrador** garantida  
-- 🎨 Personalize a cor do seu terminal  
-- 🧹 Limpeza rápida de arquivos temporários e disco  
-- 🔍 Verificação e reparo do sistema com SFC e DISM  
-- 🔄 Reset total do Windows Update e configurações de rede  
-- 🛡️ Controle e status do Windows Defender  
-- 🛡️ **Verificação de todos os antivírus instalados**, mostrando nome e estado de cada um  
-- 📊 Informações detalhadas do sistema, processos e dispositivos  
-- 🌐 Testes de conectividade e velocidade da internet  
-- 🌐 **Ping contínuo com aviso para parar com Ctrl+C**  
-- 💾 Backup e visualização de logs do sistema  
-- 🔌 Visualização dos dispositivos USB conectados  
-- ⬆️ **Atualização automática do script via GitHub**, mostrando data, hora e arquivos baixados  
-- … e muito mais para agilizar seu dia a dia!
+## Novidades da 2.0
 
----
+- Menu por categorias: Resumo, Diagnóstico, Rede, Reparo, Impressoras, Segurança, Relatório, winget e Administração.
+- **Resumo do computador**: modelo, Windows/build, processador, memória, disco e tempo ligado.
+- **Relatório para chamado** em TXT na Área de Trabalho, sem número de série.
+- **Administração** com senha criada no primeiro uso e guardada somente no computador, como hash com salt em `%ProgramData%\PainelSuporte`. Nenhuma senha fica no código.
+- Ações perigosas pedem confirmação forte (`SIM`); reparo guiado cria ponto de restauração antes de DISM + SFC.
+- Sem `wmic` (usa PowerShell/CIM), sem download automático e sem executar arquivo baixado.
+- Log local das ações em `%ProgramData%\PainelSuporte\painel.log`.
+- Cor do painel salva na configuração local.
 
-## ⚙️ Como usar
+## Segurança
 
-1. Baixe o script `.bat`  
-2. Clique com o botão direito e **Execute como administrador**  
-3. Escolha sua cor preferida para o painel ou mantenha o padrão  
-4. Navegue no menu simples digitando o número da opção desejada  
-5. Siga as instruções e pronto! Manutenção feita com eficiência 💪
+- Não coloque senha dentro do script: o repositório é público.
+- O relatório contém nome do PC, usuário e IP. Revise antes de anexar a um chamado.
+- A verificação de nova versão apenas abre a página de releases no GitHub; nada é baixado ou executado automaticamente.
 
----
+## Requisitos
 
-
-## 👨‍💻 Sobre o autor
-
-**Wesley Barros**  
-[LinkedIn](https://www.linkedin.com/in/wesley-barros) | [GitHub](https://github.com/wesleybarross)
-
----
-
-> _"Facilitando a vida do técnico, uma linha de comando de cada vez!"_
+Windows 10/11 com PowerShell. O `winget` é opcional.

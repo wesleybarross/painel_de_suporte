@@ -1,590 +1,284 @@
 @echo off
-:: ==================================================
-:: PAINEL DE SUPORTE TECNICO - COMPLETO
-:: Criado por Wesley Barros - 2025
-:: ==================================================
-title Painel de Suporte Tecnico
-mode con: cols=95 lines=40
+setlocal EnableExtensions EnableDelayedExpansion
+chcp 65001 >nul
+title Painel de Suporte 2.0
+set "VERSAO=2.0.0"
+set "BASE=%ProgramData%\PainelSuporte"
+set "LOG=%BASE%\painel.log"
+set "ADMIN_FILE=%BASE%\administracao.hash"
+set "CONFIG=%BASE%\config.ini"
+set "RELATORIOS=%USERPROFILE%\Desktop"
+if not exist "%BASE%" mkdir "%BASE%" >nul 2>&1
+if not exist "%CONFIG%" >"%CONFIG%" echo cor=0B
+for /f "tokens=1,2 delims==" %%A in ('type "%CONFIG%" 2^>nul') do if /i "%%A"=="cor" set "COR=%%B"
+if not defined COR set "COR=0B"
+color %COR%
+call :log "Painel iniciado - versao %VERSAO%"
 
-:: =====================================
-:: VERIFICACAO DE ADMINISTRADOR
-:: =====================================
+:menu
+cls
+echo ============================================================
+echo   PAINEL DE SUPORTE %VERSAO%
+echo   Computador: %COMPUTERNAME%   Usuario: %USERNAME%
+echo ============================================================
+echo.
+echo   1  Resumo do computador
+echo   2  Diagnostico
+echo   3  Rede
+echo   4  Reparo do Windows
+echo   5  Impressoras
+echo   6  Seguranca
+echo   7  Relatorio para chamado
+echo   8  Atualizacoes de programas (winget)
+echo   9  Administracao
+echo   0  Sair
+echo.
+choice /c 1234567890 /n /m "Escolha uma opcao: "
+set "OP=%errorlevel%"
+if "%OP%"=="1" goto resumo
+if "%OP%"=="2" goto diagnostico
+if "%OP%"=="3" goto rede
+if "%OP%"=="4" goto reparo
+if "%OP%"=="5" goto impressoras
+if "%OP%"=="6" goto seguranca
+if "%OP%"=="7" goto relatorio
+if "%OP%"=="8" goto winget
+if "%OP%"=="9" goto admin_login
+if "%OP%"=="10" goto sair
+goto menu
+
+:resumo
+cls
+echo ================= RESUMO DO COMPUTADOR =================
+powershell -NoProfile -Command "$os=Get-CimInstance Win32_OperatingSystem; $pc=Get-CimInstance Win32_ComputerSystem; $cpu=Get-CimInstance Win32_Processor | Select-Object -First 1; $d=Get-CimInstance Win32_LogicalDisk -Filter \"DeviceID='C:'\"; [pscustomobject]@{'Modelo'=$pc.Model; 'Windows'=$os.Caption; 'Versao/Build'=($os.Version+' / '+$os.BuildNumber); 'Processador'=$cpu.Name; 'Memoria total (GB)'=[math]::Round($pc.TotalPhysicalMemory/1GB,1); 'Disco C livre (GB)'=[math]::Round($d.FreeSpace/1GB,1); 'Disco C total (GB)'=[math]::Round($d.Size/1GB,1); 'Ligado desde'=$os.LastBootUpTime} | Format-List"
+call :resultado "Resumo do computador"
+goto voltar
+
+:diagnostico
+cls
+echo ================= DIAGNOSTICO =================
+echo  1 Discos e saude   2 Memoria/CPU   3 Bateria
+echo  4 Erros recentes   5 Servicos parados importantes
+echo  6 Unidades mapeadas/proxy   0 Voltar
+choice /c 1234560 /n /m "Escolha: "
+set "OP=%errorlevel%"
+if "%OP%"=="7" goto menu
+if "%OP%"=="1" powershell -NoProfile -Command "Get-CimInstance Win32_LogicalDisk | Select-Object DeviceID,@{n='LivreGB';e={[math]::Round($_.FreeSpace/1GB,1)}},@{n='TotalGB';e={[math]::Round($_.Size/1GB,1)}} | Format-Table -AutoSize; Get-PhysicalDisk -ErrorAction SilentlyContinue | Select-Object FriendlyName,HealthStatus,OperationalStatus | Format-Table -AutoSize"
+if "%OP%"=="2" powershell -NoProfile -Command "Get-CimInstance Win32_Processor | Select-Object Name,LoadPercentage | Format-List; Get-CimInstance Win32_OperatingSystem | Select-Object @{n='RAM livre GB';e={[math]::Round($_.FreePhysicalMemory/1MB,1)}},@{n='RAM total GB';e={[math]::Round($_.TotalVisibleMemorySize/1MB,1)}} | Format-List"
+if "%OP%"=="3" powershell -NoProfile -Command "$b=Get-CimInstance Win32_Battery -ErrorAction SilentlyContinue; if($b){$b | Select-Object Name,EstimatedChargeRemaining,Status | Format-List}else{'Sem bateria detectada (desktop ou nao disponivel).'}"
+if "%OP%"=="4" powershell -NoProfile -Command "Get-WinEvent -FilterHashtable @{LogName='System';Level=1,2;StartTime=(Get-Date).AddDays(-7)} -MaxEvents 20 -ErrorAction SilentlyContinue | Select-Object TimeCreated,Id,ProviderName,@{n='Mensagem';e={$_.Message.Substring(0,[math]::Min(120,$_.Message.Length))}} | Format-Table -Wrap"
+if "%OP%"=="5" powershell -NoProfile -Command "Get-Service Spooler,W32Time,WinDefend -ErrorAction SilentlyContinue | Select-Object Name,Status,StartType | Format-Table -AutoSize"
+if "%OP%"=="6" (net use & echo. & netsh winhttp show proxy)
+call :resultado "Diagnostico opcao %OP%"
+goto voltar
+
+:rede
+cls
+echo ================= REDE =================
+echo  1 IP e adaptadores   2 Testar gateway/DNS
+echo  3 Limpar cache DNS    4 Renovar IP
+echo  5 Reset de rede (requer reiniciar)   0 Voltar
+choice /c 123450 /n /m "Escolha: "
+set "OP=%errorlevel%"
+if "%OP%"=="6" goto menu
+if "%OP%"=="1" ipconfig /all
+if "%OP%"=="2" powershell -NoProfile -Command "$g=(Get-NetRoute -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue | Sort-Object RouteMetric | Select-Object -First 1).NextHop; if($g){'Gateway: '+$g; Test-Connection $g -Count 2 -ErrorAction SilentlyContinue | Select-Object Address,ResponseTime | Format-Table}; Test-Connection 8.8.8.8 -Count 2 -ErrorAction SilentlyContinue | Select-Object Address,ResponseTime | Format-Table; Resolve-DnsName www.microsoft.com -ErrorAction SilentlyContinue | Select-Object -First 3 Name,IPAddress | Format-Table"
+if "%OP%"=="3" ipconfig /flushdns
+if "%OP%"=="4" (call :confirmar "Renovar o IP pode derrubar a conexao por alguns segundos." && ipconfig /release && ipconfig /renew)
+if "%OP%"=="5" (call :confirmar_forte "Reset de rede: remove configuracoes de rede e exige reiniciar." && netsh winsock reset && netsh int ip reset)
+call :resultado "Rede opcao %OP%"
+goto voltar
+
+:reparo
+cls
+echo ================= REPARO DO WINDOWS =================
+echo  1 DISM + SFC guiado   2 Limpar temporarios do usuario
+echo  3 Reset Windows Update 4 CHKDSK na reinicializacao
+echo  5 Ponto de restauracao  6 gpupdate /force
+echo  0 Voltar
+choice /c 1234560 /n /m "Escolha: "
+set "OP=%errorlevel%"
+if "%OP%"=="7" goto menu
+if "%OP%"=="1" goto reparo_guiado
+if "%OP%"=="2" (call :confirmar "Apagar arquivos temporarios do usuario atual?" && del /q /f /s "%TEMP%\*" >nul 2>&1 & echo Temporarios processados. Arquivos em uso foram mantidos.)
+if "%OP%"=="3" goto reset_update
+if "%OP%"=="4" (call :confirmar_forte "Agendar CHKDSK /f /r no disco C: na proxima reinicializacao? Pode demorar." && echo S|chkdsk C: /f /r)
+if "%OP%"=="5" (call :admin_windows && powershell -NoProfile -Command "Checkpoint-Computer -Description 'Painel de Suporte' -RestorePointType MODIFY_SETTINGS" )
+if "%OP%"=="6" gpupdate /force
+call :resultado "Reparo opcao %OP%"
+goto voltar
+
+:reparo_guiado
+call :admin_windows || goto voltar
+call :confirmar "Criar ponto de restauracao e rodar DISM + SFC? Pode demorar." || goto voltar
+powershell -NoProfile -Command "Checkpoint-Computer -Description 'Painel de Suporte - antes do reparo' -RestorePointType MODIFY_SETTINGS" 
+DISM /Online /Cleanup-Image /RestoreHealth
+set "E1=%errorlevel%"
+sfc /scannow
+set "E2=%errorlevel%"
+echo DISM codigo %E1% ^| SFC codigo %E2%
+call :log "Reparo guiado DISM=%E1% SFC=%E2%"
+goto voltar
+
+:reset_update
+call :admin_windows || goto voltar
+call :confirmar_forte "Resetar Windows Update? Servicos serao parados e caches renomeados." || goto voltar
+net stop wuauserv
+net stop bits
+if exist "%SystemRoot%\SoftwareDistribution.old" rmdir /s /q "%SystemRoot%\SoftwareDistribution.old"
+ren "%SystemRoot%\SoftwareDistribution" SoftwareDistribution.old
+net start bits
+net start wuauserv
+call :resultado "Reset Windows Update"
+goto voltar
+
+:impressoras
+cls
+echo ================= IMPRESSORAS =================
+echo  1 Listar impressoras  2 Reiniciar spooler
+echo  3 Limpar fila (apaga trabalhos)  0 Voltar
+choice /c 1230 /n /m "Escolha: "
+set "OP=%errorlevel%"
+if "%OP%"=="4" goto menu
+if "%OP%"=="1" powershell -NoProfile -Command "Get-Printer -ErrorAction SilentlyContinue | Select-Object Name,DriverName,PortName,PrinterStatus | Format-Table -AutoSize"
+if "%OP%"=="2" (call :admin_windows && net stop spooler && net start spooler)
+if "%OP%"=="3" (call :admin_windows && call :confirmar_forte "Apagar todos os trabalhos da fila de impressao?" && net stop spooler && del /q /f "%SystemRoot%\System32\spool\PRINTERS\*" >nul 2>&1 & net start spooler)
+call :resultado "Impressoras opcao %OP%"
+goto voltar
+
+:seguranca
+cls
+echo ================= SEGURANCA =================
+powershell -NoProfile -Command "try{$d=Get-MpComputerStatus; [pscustomobject]@{'Antivirus ativo'=$d.AntivirusEnabled; 'Protecao tempo real'=$d.RealTimeProtectionEnabled; 'Assinatura atualizada em'=$d.AntivirusSignatureLastUpdated; 'Ultima verificacao rapida'=$d.QuickScanEndTime} | Format-List}catch{'Status do Defender nao disponivel.'}"
+manage-bde -status C: 2>nul | findstr /i "Protecao Protection Conversao Conversion"
+echo.
+echo  1 Verificacao rapida Defender  2 Atualizar assinaturas  0 Voltar
+choice /c 120 /n /m "Escolha: "
+set "OP=%errorlevel%"
+if "%OP%"=="3" goto menu
+if "%OP%"=="1" powershell -NoProfile -Command "Start-MpScan -ScanType QuickScan"
+if "%OP%"=="2" powershell -NoProfile -Command "Update-MpSignature"
+call :resultado "Seguranca opcao %OP%"
+goto voltar
+
+:relatorio
+cls
+echo O relatorio inclui nome do PC, usuario, IP, modelo, Windows,
+echo disco, rede, impressoras e erros recentes. Nao inclui numero de serie.
+call :confirmar "Gerar relatorio na Area de Trabalho?" || goto menu
+for /f %%I in ('powershell -NoProfile -Command "Get-Date -Format yyyyMMdd-HHmmss"') do set "CARIMBO=%%I"
+set "ARQ=%RELATORIOS%\relatorio-suporte-%COMPUTERNAME%-%CARIMBO%.txt"
+> "%ARQ%" echo RELATORIO DE SUPORTE %VERSAO% - %DATE% %TIME%
+>>"%ARQ%" echo Computador: %COMPUTERNAME%  Usuario: %USERNAME%
+powershell -NoProfile -Command "$os=Get-CimInstance Win32_OperatingSystem; $pc=Get-CimInstance Win32_ComputerSystem; 'Modelo: '+$pc.Model; 'Windows: '+$os.Caption+' '+$os.Version+' build '+$os.BuildNumber; 'Ligado desde: '+$os.LastBootUpTime; Get-CimInstance Win32_LogicalDisk | ForEach-Object {'Disco '+$_.DeviceID+' livre '+[math]::Round($_.FreeSpace/1GB,1)+' GB de '+[math]::Round($_.Size/1GB,1)+' GB'}; Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object {$_.IPAddress -notlike '169.*'} | ForEach-Object {'IP: '+$_.IPAddress+' ('+$_.InterfaceAlias+')'}; Get-Printer -ErrorAction SilentlyContinue | ForEach-Object {'Impressora: '+$_.Name+' - '+$_.PrinterStatus}; Get-WinEvent -FilterHashtable @{LogName='System';Level=1,2;StartTime=(Get-Date).AddDays(-3)} -MaxEvents 10 -ErrorAction SilentlyContinue | ForEach-Object {'Erro '+$_.TimeCreated+' '+$_.ProviderName+' '+$_.Id}" >> "%ARQ%"
+if exist "%ARQ%" (echo Relatorio criado: %ARQ% & call :log "Relatorio gerado") else echo Falha ao criar relatorio.
+goto voltar
+
+:winget
+where winget >nul 2>&1 || (echo winget nao encontrado neste Windows. & goto voltar)
+echo  1 Listar atualizacoes  2 Atualizar tudo (confirmar)  0 Voltar
+choice /c 120 /n /m "Escolha: "
+set "OP=%errorlevel%"
+if "%OP%"=="3" goto menu
+if "%OP%"=="1" winget upgrade
+if "%OP%"=="2" (call :confirmar "Atualizar todos os programas pelo winget?" && winget upgrade --all --accept-source-agreements --accept-package-agreements)
+call :resultado "winget opcao %OP%"
+goto voltar
+
+:admin_login
+if not exist "%ADMIN_FILE%" goto admin_criar
+set /a TENT=0
+:admin_tentar
+set /a TENT+=1
+powershell -NoProfile -Command "$linha=Get-Content -LiteralPath $env:ADMIN_FILE -Raw; $p=$linha.Trim().Split('|'); $s=Read-Host 'Senha da Administracao' -AsSecureString; $b=[Runtime.InteropServices.Marshal]::SecureStringToBSTR($s); $txt=[Runtime.InteropServices.Marshal]::PtrToStringBSTR($b); $sha=[Security.Cryptography.SHA256]::Create(); $h=[Convert]::ToBase64String($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($p[0]+$txt))); if($h -eq $p[1]){exit 0}else{exit 1}"
+if not errorlevel 1 goto admin_menu
+echo Senha incorreta.
+call :log "Falha de login na Administracao"
+if %TENT% LSS 3 goto admin_tentar
+goto menu
+
+:admin_criar
+echo Primeira vez: crie a senha da Administracao (minimo 8 caracteres).
+echo Ela fica so neste computador, guardada como hash com salt.
+echo Nenhuma senha fica no codigo nem no GitHub.
+powershell -NoProfile -Command "$s=Read-Host 'Nova senha' -AsSecureString; $b=[Runtime.InteropServices.Marshal]::SecureStringToBSTR($s); $txt=[Runtime.InteropServices.Marshal]::PtrToStringBSTR($b); if($txt.Length -lt 8){Write-Host 'Senha curta demais.'; exit 2}; $salt=[guid]::NewGuid().ToString('N'); $sha=[Security.Cryptography.SHA256]::Create(); $h=[Convert]::ToBase64String($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($salt+$txt))); Set-Content -LiteralPath $env:ADMIN_FILE -Value ($salt+'|'+$h) -Encoding ASCII"
+if errorlevel 1 (echo Nao foi possivel criar. & goto voltar)
+icacls "%ADMIN_FILE%" /inheritance:r /grant:r "%USERNAME%:F" >nul 2>&1
+call :log "Senha da Administracao criada"
+goto admin_menu
+
+:admin_menu
+cls
+echo ================= ADMINISTRACAO =================
+echo  1 Trocar senha da Administracao
+echo  2 Ver log do painel
+echo  3 Abrir pasta de configuracao
+echo  4 Mudar cor do painel
+echo  5 Verificar nova versao (abre GitHub, nao baixa nada)
+echo  6 Apagar senha da Administracao (cria outra no proximo acesso)
+echo  0 Voltar
+choice /c 1234560 /n /m "Escolha: "
+set "OP=%errorlevel%"
+if "%OP%"=="7" goto menu
+if "%OP%"=="1" (del /q "%ADMIN_FILE%" >nul 2>&1 & goto admin_criar)
+if "%OP%"=="2" (if exist "%LOG%" type "%LOG%" & goto voltar_admin)
+if "%OP%"=="3" (start "" "%BASE%" & goto admin_menu)
+if "%OP%"=="4" goto admin_cor
+if "%OP%"=="5" (start "" "https://github.com/wesleybarross/painel_de_suporte/releases" & goto admin_menu)
+if "%OP%"=="6" (call :confirmar_forte "Apagar a senha da Administracao deste computador?" && del /q "%ADMIN_FILE%" & goto menu)
+goto admin_menu
+
+:admin_cor
+echo Cores: 0B azul, 0A verde, 0E amarelo, 07 padrao
+set /p "NOVA_COR=Digite o codigo da cor: "
+if not defined NOVA_COR goto admin_menu
+>"%CONFIG%" echo cor=%NOVA_COR%
+color %NOVA_COR%
+goto admin_menu
+
+:voltar_admin
+echo.
+pause
+goto admin_menu
+
+:confirmar
+set "RESP="
+set /p "RESP=%~1 [S/N] "
+if /i "%RESP%"=="S" exit /b 0
+echo Cancelado.
+exit /b 1
+
+:confirmar_forte
+echo ATENCAO: %~1
+set "RESP="
+set /p "RESP=Digite SIM para continuar: "
+if "%RESP%"=="SIM" exit /b 0
+echo Cancelado.
+exit /b 1
+
+:admin_windows
 net session >nul 2>&1
-if errorlevel 1 (
-    echo Este script precisa ser executado como ADMINISTRADOR!
-    echo Clique com o botao direito no arquivo e escolha "Executar como administrador".
-    pause
-    exit /b
-)
+if not errorlevel 1 exit /b 0
+echo Esta acao precisa de Administrador do Windows.
+echo Feche e abra o painel com: botao direito ^> Executar como administrador.
+exit /b 1
 
-:: =====================================
-:: PROTECAO POR SENHA
-:: =====================================
-set "SENHA_CORRETA=WB2025"
+:resultado
+set "COD=%errorlevel%"
+if "%COD%"=="0" (echo. & echo Concluido sem erro reportado.) else (echo. & echo Terminou com codigo %COD%. Verifique a mensagem acima.)
+call :log "%~1 codigo=%COD%"
+exit /b 0
 
-:LOGIN
-cls
-echo =======================================
-echo        PAINEL DE SUPORTE TECNICO
-echo =======================================
-set /p "SENHA=Digite a senha de acesso: "
-if "%SENHA%"=="%SENHA_CORRETA%" (
-    echo Acesso permitido...
-    timeout /t 1 >nul
-    goto COR
-) else (
-    echo Senha incorreta! Tente novamente.
-    timeout /t 2 >nul
-    goto LOGIN
-)
+:log
+>>"%LOG%" echo %DATE% %TIME% %USERNAME% %~1
+exit /b 0
 
-:: =====================================
-:: ROTINA DE CORES
-:: =====================================
-:COR
-cls
-echo ================================================================
-echo               SELECIONE A COR DO PAINEL
-echo ------------------------------------------------
-echo 0 = Preto       8 = Cinza
-echo 1 = Azul        9 = Azul claro
-echo 2 = Verde       A = Verde claro
-echo 3 = Aqua        B = Aqua claro
-echo 4 = Vermelho    C = Vermelho claro
-echo 5 = Roxo        D = Roxo claro
-echo 6 = Amarelo     E = Amarelo claro
-echo 7 = Branco      F = Branco brilhante
-echo ------------------------------------------------
-echo FORMATO: FundoTexto  (Exemplo: 0B = fundo preto, texto aqua claro)
-echo.
-set /p cor="Digite o codigo da cor (ou pressione ENTER para usar padrao): "
-if "%cor%"=="" (
-    color 07
-) else (
-    color %cor%
-)
-goto MENU
-
-:: =====================================
-:: MENU PRINCIPAL
-:: =====================================
-:MENU
-cls
-echo ===================================================================
-echo                    CRIADO POR WESLEY BARROS
-echo                   FERRAMENTA PARA USO DO TECNICO
-echo                UTILIZE A FERRAMENTA COMO ADMINISTRADOR
-echo ===================================================================
-echo Versao Beta 1.0 - 2025
-echo.
-echo [1]  Limpeza de arquivos temporarios
-echo [2]  Executar limpeza de disco (cleanmgr)
-echo [3]  Verificacao de arquivos do sistema (SFC)
-echo [4]  Reparo da imagem do Windows (DISM)
-echo [5]  Reset do Windows Update
-echo [6]  Reset de configuracoes de rede
-echo [7]  Atualizacao das politicas de grupo (GPO)
-echo [8]  Limpeza de logs de eventos
-echo [9]  Informacoes do sistema (msinfo32)
-echo [10] Gerenciador de dispositivos
-echo [11] Ver adaptadores de rede
-echo [12] Ver e atualizar programas instalados via winget
-echo [13] Ver processos em execucao
-echo [14] Ver status dos principais servicos
-echo [15] Executar CHKDSK no disco C:
-echo [16] Abrir PowerShell
-echo [17] Verificar ipconfig
-echo [18] Instalar impressora / Abrir link de driver
-echo [19] Abertura de chamado
-echo [20] Testar velocidade da internet
-echo [21] Verificar espaco em disco
-echo [22] Verificar status do antivirus
-echo [23] Testar conectividade com o google
-echo [24] Backup dos logs de eventos
-echo [25] Visualizar dispositivos USB conectados
-echo [26] Ver uso de memoria e CPU - Simples
-echo [27] Baixar arquivo via HTTPS (exemplo com PowerShell)
-echo [28] Gerar relatorio de politicas de grupo (gpresult)
-echo [U] Atualizar script
-echo [99] Mudar cor
-echo [0]  Sair
-echo.
-
-set /p opcao="Escolha uma opcao: "
-
-:: =====================================
-:: VALIDACAO DE ENTRADA
-:: =====================================
-if /I "%opcao%"=="U" goto ATUALIZAR
-if "%opcao%"=="99" goto COR
-if "%opcao%"=="0" exit
-for /f "delims=0123456789" %%a in ("%opcao%") do (
-    if /I NOT "%opcao%"=="U" (
-        echo Opcao invalida! Digite um numero valido.
-        pause
-        goto MENU
-    )
-)
-
-if %opcao% lss 1 if not "%opcao%"=="0" goto INVALIDA
-if %opcao% gtr 28 if not "%opcao%"=="99" goto INVALIDA
-
-goto EXP_%opcao%
-
-:INVALIDA
-echo Opcao invalida! Digite um numero valido.
-pause
-goto MENU
-
-:: =====================================
-:: ROTINAS COMPLETAS EXP_1 até EXP_28
-:: =====================================
-
-:EXP_1
-cls
-echo [1] Limpeza de arquivos temporarios
-echo ------------------------------------------------
-echo O que faz: Apaga arquivos temporarios do Windows que ocupam espaco inutilmente.
-echo Tempo estimado: 1 a 2 minutos
-echo Afeta meus arquivos pessoais? Nao
-echo.
-set /p escolha="Deseja executar? (1=Sim / 0=Voltar): "
-if "%escolha%"=="1" del /s /q %temp%\*.* 2>nul & echo Limpeza concluida! & pause
-goto MENU
-
-:EXP_2
-cls
-echo [2] Limpeza de disco (cleanmgr)
-echo ------------------------------------------------
-echo O que faz: Abre a ferramenta do Windows para remover arquivos desnecessarios e liberar espaco.
-echo Tempo estimado: 2 a 5 minutos
-echo Afeta meus arquivos pessoais? Nao
-echo.
-set /p escolha="Deseja executar? (1=Sim / 0=Voltar): "
-if "%escolha%"=="1" cleanmgr & pause
-goto MENU
-
-:EXP_3
-cls
-echo [3] Verificacao de arquivos do sistema (SFC)
-echo ------------------------------------------------
-echo O que faz: Verifica arquivos protegidos do Windows e tenta reparar corrupcoes automaticamente.
-echo Tempo estimado: 10 a 30 minutos
-echo Afeta meus arquivos pessoais? Nao
-echo.
-set /p escolha="Deseja executar? (1=Sim / 0=Voltar): "
-if "%escolha%"=="1" sfc /scannow & pause
-goto MENU
-
-:EXP_4
-cls
-echo [4] Reparo da imagem do Windows (DISM)
-echo ------------------------------------------------
-echo O que faz: Repara corrupcoes na imagem do Windows.
-echo Tempo estimado: 10 a 20 minutos
-echo Afeta meus arquivos pessoais? Nao
-echo.
-set /p escolha="Deseja executar? (1=Sim / 0=Voltar): "
-if "%escolha%"=="1" dism /online /cleanup-image /restorehealth & pause
-goto MENU
-
-:EXP_5
-cls
-echo [5] Reset do Windows Update
-echo ------------------------------------------------
-echo O que faz: Reinicia os servicos do Windows Update e limpa caches.
-echo Tempo estimado: 5 a 10 minutos
-echo Afeta meus arquivos pessoais? Nao
-echo.
-set /p escolha="Deseja executar? (1=Sim / 0=Voltar): "
-if "%escolha%"=="1" (
-    net stop wuauserv
-    net stop bits
-    rd /s /q %windir%\SoftwareDistribution
-    net start wuauserv
-    net start bits
-    echo Reset do Windows Update concluido!
-)
-pause
-goto MENU
-
-:EXP_6
-cls
-echo [6] Reset de configuracoes de rede
-echo ------------------------------------------------
-echo O que faz: Reseta IP, Winsock e configuracoes TCP/IP.
-echo Tempo estimado: 1 a 3 minutos
-echo Afeta meus arquivos pessoais? Nao
-echo.
-set /p escolha="Deseja executar? (1=Sim / 0=Voltar): "
-if "%escolha%"=="1" (
-    ipconfig /release
-    ipconfig /renew
-    ipconfig /flushdns
-    netsh winsock reset
-    netsh int ip reset
-    echo Configuracoes de rede resetadas!
-)
-pause
-goto MENU
-
-:EXP_7
-cls
-echo [7] Atualizacao das politicas de grupo (GPO)
-echo ------------------------------------------------
-echo O que faz: Atualiza politicas de grupo locais e de dominio.
-echo Tempo estimado: 1 a 2 minutos
-echo Afeta meus arquivos pessoais? Nao
-echo.
-set /p escolha="Deseja executar? (1=Sim / 0=Voltar): "
-if "%escolha%"=="1" gpupdate /force & pause
-goto MENU
-
-:EXP_8
-cls
-echo [8] Limpeza de logs de eventos
-echo ------------------------------------------------
-echo O que faz: Limpa todos os logs do Visualizador de Eventos.
-echo Tempo estimado: 1 a 2 minutos
-echo Afeta meus arquivos pessoais? Nao
-echo.
-set /p escolha="Deseja executar? (1=Sim / 0=Voltar): "
-if "%escolha%"=="1" for /F "tokens=*" %%G in ('wevtutil el') do wevtutil cl "%%G"
-echo Logs limpos!
-pause
-goto MENU
-
-:EXP_9
-cls
-echo [9] Informacoes do sistema (msinfo32)
-echo ------------------------------------------------
-echo O que faz: Abre o painel de informacoes detalhadas do sistema.
-echo Tempo estimado: Instantaneo
-echo Afeta meus arquivos pessoais? Nao
-echo.
-set /p escolha="Deseja executar? (1=Sim / 0=Voltar): "
-if "%escolha%"=="1" start msinfo32
-goto MENU
-
-:EXP_10
-cls
-echo [10] Gerenciador de dispositivos
-echo ------------------------------------------------
-echo O que faz: Abre o Gerenciador de Dispositivos do Windows.
-echo Tempo estimado: Instantaneo
-echo Afeta meus arquivos pessoais? Nao
-echo.
-set /p escolha="Deseja executar? (1=Sim / 0=Voltar): "
-if "%escolha%"=="1" start devmgmt.msc
-goto MENU
-
-
-:EXP_11
-cls
-echo [11] Ver adaptadores de rede
-echo ------------------------------------------------
-echo O que faz: Mostra todos os adaptadores de rede e suas configuracoes.
-echo Tempo estimado: Instantaneo
-echo Afeta meus arquivos pessoais? Nao
-echo.
-set /p escolha="Deseja executar? (1=Sim / 0=Voltar): "
-if "%escolha%"=="1" ipconfig /all & pause
-goto MENU
-
-:EXP_12
-cls
-echo [12] Ver e atualizar programas instalados via winget
-echo ------------------------------------------------
-echo O que faz: Lista programas instalados e verifica atualizacoes com winget.
-echo Tempo estimado: Variavel
-echo Afeta meus arquivos pessoais? Nao
-echo.
-set /p escolha="Deseja executar? (1=Sim / 0=Voltar): "
-if "%escolha%"=="1" winget upgrade & pause
-goto MENU
-
-:EXP_13
-cls
-echo [13] Ver processos em execucao
-echo ------------------------------------------------
-echo O que faz: Exibe todos os processos em execucao no momento.
-echo Tempo estimado: Instantaneo
-echo Afeta meus arquivos pessoais? Nao
-echo.
-set /p escolha="Deseja executar? (1=Sim / 0=Voltar): "
-if "%escolha%"=="1" tasklist & pause
-goto MENU
-
-:EXP_14
-cls
-echo [14] Ver status dos principais servicos
-echo ------------------------------------------------
-echo O que faz: Mostra status de servicos importantes do Windows.
-echo Tempo estimado: Instantaneo
-echo Afeta meus arquivos pessoais? Nao
-echo.
-set /p escolha="Deseja executar? (1=Sim / 0=Voltar): "
-if "%escolha%"=="1" net start
-pause
-goto MENU
-
-:EXP_15
-cls
-echo [15] Executar CHKDSK no disco C:
-echo ------------------------------------------------
-echo O que faz: Verifica e repara erros no disco C:.
-echo Tempo estimado: 5 a 20 minutos
-echo Afeta meus arquivos pessoais? Nao
-echo.
-set /p escolha="Deseja executar? (1=Sim / 0=Voltar): "
-if "%escolha%"=="1" chkdsk C: /f /r
-pause
-goto MENU
-
-:EXP_16
-cls
-echo [16] Abrir PowerShell
-echo ------------------------------------------------
-echo O que faz: Abre o Windows PowerShell.
-echo Tempo estimado: Instantaneo
-echo Afeta meus arquivos pessoais? Nao
-echo.
-set /p escolha="Deseja executar? (1=Sim / 0=Voltar): "
-if "%escolha%"=="1" start powershell
-goto MENU
-
-:EXP_17
-cls
-echo [17] Verificar ipconfig
-echo ------------------------------------------------
-echo O que faz: Exibe informacoes de IP e rede.
-echo Tempo estimado: Instantaneo
-echo Afeta meus arquivos pessoais? Nao
-echo.
-set /p escolha="Deseja executar? (1=Sim / 0=Voltar): "
-if "%escolha%"=="1" ipconfig & pause
-goto MENU
-
-:EXP_18
-cls
-echo [18] Instalar impressora / Abrir link de driver
-echo ------------------------------------------------
-echo O que faz: Abre o painel de impressoras ou link de drivers.
-echo Tempo estimado: Instantaneo
-echo Afeta meus arquivos pessoais? Nao
-echo.
-set /p escolha="Deseja executar? (1=Sim / 0=Voltar): "
-if "%escolha%"=="1" start control printers
-goto MENU
-
-:EXP_19
-cls
-echo [19] Abertura de chamado
-echo ------------------------------------------------
-echo O que faz: Abre portal interno de abertura de chamados.
-echo Tempo estimado: Instantaneo
-echo Afeta meus arquivos pessoais? Nao
-echo.
-set /p escolha="Deseja executar? (1=Sim / 0=Voltar): "
-:: Aqui voce pode colocar URL do chamado
-if "%escolha%"=="1" start https://suporte.exemplo.com
-goto MENU
-
-:EXP_20
-cls
-echo [20] Testar velocidade da internet
-echo ------------------------------------------------
-echo O que faz: Abre pagina de teste de velocidade.
-echo Tempo estimado: Instantaneo
-echo Afeta meus arquivos pessoais? Nao
-echo.
-set /p escolha="Deseja executar? (1=Sim / 0=Voltar): "
-if "%escolha%"=="1" start https://www.speedtest.net
-goto MENU
-
-:EXP_21
-cls
-echo [21] Verificar espaco em disco
-echo ------------------------------------------------
-echo O que faz: Mostra o espaço livre em cada unidade do sistema.
-echo Tempo estimado: Instantaneo
-echo Afeta meus arquivos pessoais? Nao
-echo.
-set /p escolha="Deseja executar? (1=Sim / 0=Voltar): "
-if "%escolha%"=="1" (
-    echo Verificando espaco em disco...
-    wmic logicaldisk get name,size,freespace
-    echo.
-    pause
-)
-goto MENU
-
-:EXP_22
-cls
-echo [22] Verificar status de todos os antivírus
-echo ------------------------------------------------
-echo O que faz: Mostra todos os antivírus instalados e seu status.
-echo Tempo estimado: Instantaneo
-echo Afeta meus arquivos pessoais? Nao
-echo.
-set /p escolha="Deseja executar? (1=Sim / 0=Voltar): "
-if "%escolha%"=="1" (
-    echo Verificando todos os antivírus instalados...
-    powershell -NoProfile -Command ^
-        "Get-CimInstance -Namespace root\SecurityCenter2 -ClassName AntivirusProduct | ForEach-Object { $_.displayName + ' - Estado: ' + $_.productState }"
-    echo.
-    echo ===== FIM DA VERIFICACAO =====
-    pause
-)
-goto MENU
-
-:EXP_23
-cls
-echo [23] Testar conectividade com o Google
-echo ------------------------------------------------
-echo O que faz: Verifica se a rede esta conectada. Teste continuo.
-echo Tempo estimado: Contínuo (pressione Ctrl+C para parar)
-echo Afeta meus arquivos pessoais? Nao
-echo.
-set /p escolha="Deseja executar? (1=Sim / 0=Voltar): "
-if "%escolha%"=="1" (
-    echo Iniciando ping continuo. Para parar pressione Ctrl+C.
-    ping www.google.com -t
-)
-goto MENU
-
-:EXP_24
-cls
-echo [24] Backup dos logs de eventos
-echo ------------------------------------------------
-echo O que faz: Exporta logs de eventos para pasta BackupEventos.
-echo Tempo estimado: 1 a 2 minutos
-echo Afeta meus arquivos pessoais? Nao
-echo.
-set /p escolha="Deseja executar? (1=Sim / 0=Voltar): "
-if "%escolha%"=="1" (
-    mkdir "%USERPROFILE%\BackupEventos" 2>nul
-    for /F "tokens=*" %%G in ('wevtutil el') do wevtutil epl "%%G" "%USERPROFILE%\BackupEventos\%%G.evtx"
-    echo Backup concluido!
-)
-pause
-goto MENU
-
-:EXP_25
-cls
-echo [25] Visualizar dispositivos USB conectados
-echo ------------------------------------------------
-echo O que faz: Lista todos os dispositivos USB atualmente conectados.
-echo Tempo estimado: Instantaneo
-echo Afeta meus arquivos pessoais? Nao
-echo.
-set /p escolha="Deseja executar? (1=Sim / 0=Voltar): "
-if "%escolha%"=="1" wmic path Win32_USBHub get DeviceID,Description & pause
-goto MENU
-
-
-:EXP_26
-cls
-echo [26] Ver uso de memoria e CPU - Simples
-echo ----------------------------------------
-echo.
-
-:: Memória
-for /f "tokens=2 delims==" %%A in ('wmic OS get TotalVisibleMemorySize /value 2^>nul ^| findstr "="') do set MemTotalKB=%%A
-for /f "tokens=2 delims==" %%A in ('wmic OS get FreePhysicalMemory /value 2^>nul ^| findstr "="') do set MemLivreKB=%%A
-
-set /a MemTotalMB=MemTotalKB/1024
-set /a MemLivreMB=MemLivreKB/1024
-set /a MemUsadaMB=MemTotalMB-MemLivreMB
-set /a MemPercent=(MemUsadaMB*100)/MemTotalMB
-
-:: CPU
-for /f "tokens=1 delims=." %%A in ('powershell -NoProfile -Command "try { [math]::Round((Get-Counter '\Processor(_Total)\% Processor Time').CounterSamples[0].CookedValue) } catch { 0 }"') do set CPU=%%A
-
-:: Exibir resultado
-echo Memoria: %MemUsadaMB% MB / %MemTotalMB% MB  [%MemPercent%%]
-echo CPU: %CPU%%
-
+:voltar
 echo.
 pause
-goto MENU
+goto menu
 
-
-
-
-
-
-:EXP_27
-cls
-echo [27] Baixar arquivo via HTTPS (exemplo com PowerShell)
-echo ------------------------------------------------
-set /p url="Cole o link HTTPS: "
-if "%url%"=="" echo Nenhum link fornecido! & pause & goto MENU
-set "downloadPath=%USERPROFILE%\Downloads"
-if not exist "%downloadPath%" mkdir "%downloadPath%"
-for %%i in ("%url%") do set "filename=%%~nxi"
-if "%filename%"=="" set "filename=downloaded_file"
-set "destino=%downloadPath%\%filename%"
-powershell -NoProfile -ExecutionPolicy Bypass -Command ^
-"Invoke-WebRequest -Uri '%url%' -OutFile '%destino%'"
-echo Download concluido em %destino%
-pause
-goto MENU
-
-:EXP_28
-cls
-echo [28] Gerar relatorio de politicas de grupo (gpresult)
-echo ------------------------------------------------
-echo O que faz: Mostra as politicas aplicadas e gera arquivo de relatorio.
-echo Tempo estimado: Imediato
-echo Afeta meus arquivos pessoais? Nao
-echo.
-set /p escolha="Deseja executar? (1=Sim / 0=Voltar): "
-if "%escolha%"=="1" (
-    cls
-    echo Gerando relatorio de politicas de grupo...
-    echo.
-    gpresult /R
-    echo.
-    pause
-)
-goto MENU
-
-:: =====================================
-:: ATUALIZACAO AUTOMATICA DO PAINEL
-:: =====================================
-:ATUALIZAR
-cls
-echo Baixando ultima versao do GitHub...
-set "ZIP_PATH=%TEMP%\painel_atualizado.zip"
-set "TEMP_DIR=%TEMP%\painel_atualizado"
-
-:: Baixa o ZIP
-powershell -Command "Invoke-WebRequest -Uri 'https://github.com/wesleybarross/painel_de_suporte/archive/refs/heads/main.zip' -OutFile '%ZIP_PATH%'"
-
-if exist "%ZIP_PATH%" (
-    echo Extraindo arquivos...
-    if exist "%TEMP_DIR%" rd /s /q "%TEMP_DIR%"
-    mkdir "%TEMP_DIR%"
-    powershell -Command "Expand-Archive -Force -Path '%ZIP_PATH%' -DestinationPath '%TEMP_DIR%'"
-
-    echo Atualizando arquivos do painel...
-    xcopy "%TEMP_DIR%\painel_de_suporte-main\*" "%~dp0" /s /e /y
-
-    echo.
-    echo Atualizacao concluida em:
-    echo ------------------------
-    echo %date% %time%
-    echo.
-    echo Conteudo do painel atualizado:
-    echo -----------------------------
-    dir /b "%~dp0"
-    echo.
-
-    rd /s /q "%TEMP_DIR%"
-    del /q "%ZIP_PATH%"
-) else (
-    echo Erro ao baixar o arquivo. Verifique sua conexao.
-)
-pause
-goto MENU
+:sair
+call :log "Painel encerrado"
+endlocal
+exit /b 0
