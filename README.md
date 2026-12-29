@@ -1,4 +1,4 @@
-# Painel de Suporte 2.3
+# Painel de Suporte 2.3.1
 
 Painel em lote (`.bat`) para suporte técnico no Windows, organizado por categorias.
 
@@ -8,7 +8,7 @@ Painel em lote (`.bat`) para suporte técnico no Windows, organizado por categor
 2. Para ações de reparo, clique com o botão direito e escolha **Executar como administrador**.
 3. Escolha a categoria no menu. Ao terminar uma opção, o painel volta para a mesma categoria. A tecla **A** no menu principal reabre o painel como administrador.
 
-A letra já abre grande. Para mudar: **Administração > Tamanho da letra** (normal, grande ou muito grande). No Windows Terminal, o tamanho da fonte é controlado nas configurações dele.
+A letra já abre grande. Para mudar: **Administração > Tamanho da letra** (normal, grande ou muito grande); a troca vale na hora e fica salva. No Windows Terminal, o painel cria um perfil próprio chamado **Painel de Suporte** (arquivo em `%LOCALAPPDATA%\Microsoft\Windows Terminal\Fragments\PainelSuporte`, sem alterar suas configurações) e reabre nele com o tamanho escolhido. Se algo falhar, a tela avisa o motivo; `Ctrl` + `+` aumenta a letra na hora como alternativa.
 
 ## Categorias
 

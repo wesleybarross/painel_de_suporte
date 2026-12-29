@@ -1,8 +1,8 @@
 @echo off
 setlocal EnableExtensions EnableDelayedExpansion
 chcp 65001 >nul
-title Painel de Suporte 2.3
-set "VERSAO=2.3.0"
+title Painel de Suporte 2.3.1
+set "VERSAO=2.3.1"
 set "PAINEL=%~f0"
 rem Pasta local do usuario: nao exige administrador e evita erro de permissao
 rem que acontecia ao gravar em ProgramData sem elevacao.
@@ -31,7 +31,8 @@ if /i "%FONTE%"=="muito" goto fonte_definida
 set "FONTE=grande"
 :fonte_definida
 color %COR%
-call :aplicar_fonte
+call :preparar_letra
+if "%LETRA_REABRIR%"=="1" exit /b 0
 call :log "Painel iniciado - versao %VERSAO%"
 
 :menu
@@ -53,7 +54,8 @@ echo   9  Administracao
 echo   A  Reabrir como administrador (novo)
 echo   0  Sair
 echo.
-echo   Letra pequena? Administracao ^> Tamanho da letra.
+echo   Letra: %FONTE_NOME% (%FONTE_TAM%). Mudar: Administracao ^> Tamanho da letra.
+if defined LETRA_AVISO echo   %LETRA_AVISO%
 echo.
 choice /c 123456789A0 /n /m "Escolha uma opcao: "
 set "OP=%errorlevel%"
@@ -1369,24 +1371,51 @@ goto admin_menu
 :admin_fonte
 cls
 echo ================= TAMANHO DA LETRA =================
-echo Atual: %FONTE%
+echo Atual: %FONTE_NOME% (letra %FONTE_TAM%)
+if defined WT_SESSION echo Janela: Windows Terminal
+if not defined WT_SESSION echo Janela: console do Windows
+if defined LETRA_MSG echo %LETRA_MSG%
 echo.
 echo  1  Normal        (letra 16)
 echo  2  Grande        (letra 20)
 echo  3  Muito grande  (letra 24)
 echo  0  Voltar
 echo.
-echo Obs.: no Windows Terminal o tamanho e controlado nas
-echo configuracoes dele; aqui vale para a janela do console.
+echo A troca vale na hora e fica salva para a proxima abertura.
+echo No Windows Terminal o painel reabre numa janela nova
+echo com a letra escolhida, e esta janela fecha sozinha.
 choice /c 1230 /n /m "Escolha: "
 set "OP=%errorlevel%"
+if "%OP%"=="4" goto admin_menu
 if "%OP%"=="1" set "FONTE=normal"
 if "%OP%"=="2" set "FONTE=grande"
 if "%OP%"=="3" set "FONTE=muito"
-if "%OP%"=="4" goto admin_menu
-call :aplicar_fonte
 call :salvar_config
+call :definir_tamanho_letra
+set "LETRA_MSG="
+set "LETRA_AVISO="
+if defined WT_SESSION goto admin_fonte_wt
+call :aplicar_fonte_console
+if errorlevel 1 goto admin_fonte_falha
+set "LETRA_MSG=Letra %FONTE_NOME% (%FONTE_TAM%) aplicada e salva."
+call :log "Tamanho da letra alterado para %FONTE%"
 goto admin_fonte
+:admin_fonte_falha
+set "LETRA_MSG=Nao consegui aplicar a letra %FONTE_NOME% nesta janela. A escolha ficou salva; feche e abra o painel de novo."
+call :log "Falha ao aplicar tamanho da letra %FONTE%"
+goto admin_fonte
+:admin_fonte_wt
+echo.
+echo Reabrindo o painel com a letra %FONTE_NOME% (%FONTE_TAM%)...
+call :reabrir_wt_letra
+if "%LETRA_REABRIR%"=="1" goto admin_fonte_reabriu
+echo %LETRA_MSG%
+call :log "Falha ao reabrir com tamanho da letra %FONTE% no Windows Terminal"
+pause
+goto admin_fonte
+:admin_fonte_reabriu
+call :log "Tamanho da letra alterado para %FONTE% no Windows Terminal"
+goto sair
 
 :admin_versao
 start "" "https://github.com/wesleybarross/painel_de_suporte/releases"
@@ -1520,11 +1549,23 @@ echo O painel ja esta aberto como Administrador do Windows.
 pause
 goto menu
 :reabrir_elevado
+if defined WT_SESSION goto reabrir_elevado_wt
 echo O Windows vai pedir confirmacao (UAC) para reabrir o painel
 echo como Administrador. Esta janela so fecha se a nova abrir.
 powershell -NoProfile -Command "try{Start-Process -FilePath $env:PAINEL -Verb RunAs -ErrorAction Stop; exit 0}catch{Write-Host 'Nao foi possivel reabrir como administrador.'; exit 1}"
 if errorlevel 1 goto reabrir_falha
 call :log "Painel reaberto como administrador"
+goto sair
+:reabrir_elevado_wt
+echo O Windows vai pedir confirmacao (UAC) para reabrir o painel
+echo como Administrador, ja com a letra %FONTE_NOME% (%FONTE_TAM%).
+echo Esta janela so fecha se a nova abrir.
+call :reabrir_wt_letra elevado
+if "%LETRA_REABRIR%"=="1" goto reabrir_admin_ok
+echo %LETRA_MSG%
+goto reabrir_falha
+:reabrir_admin_ok
+call :log "Painel reaberto como administrador no Windows Terminal"
 goto sair
 :reabrir_falha
 call :log "Reabrir como administrador cancelado ou falhou"
@@ -1538,19 +1579,106 @@ if not defined AREA set "AREA=%USERPROFILE%\Desktop"
 if not exist "%AREA%" set "AREA=%USERPROFILE%"
 exit /b 0
 
-:aplicar_fonte
+rem ---------- Tamanho da letra ----------
+rem Console classico: fonte da janela via API do Windows, conferindo o retorno.
+rem Windows Terminal: a API acima e ignorada; quem manda e o perfil. Por isso
+rem o painel cria um perfil proprio (fragmento, sem tocar nas configuracoes
+rem do usuario) com o tamanho escolhido e reabre nele. A variavel
+rem PAINEL_LETRA_OK marca a janela ja reaberta e evita loop; o arquivo
+rem letra-aplicada.txt confirma que a janela nova abriu antes de fechar esta.
+
+:definir_tamanho_letra
+set "FONTE_TAM=20"
 set "FONTE_X=10"
 set "FONTE_Y=20"
+set "COLS=100"
+set "FONTE_NOME=grande"
+if /i "%FONTE%"=="normal" set "FONTE_TAM=16"
 if /i "%FONTE%"=="normal" set "FONTE_X=8"
 if /i "%FONTE%"=="normal" set "FONTE_Y=16"
+if /i "%FONTE%"=="normal" set "COLS=115"
+if /i "%FONTE%"=="normal" set "FONTE_NOME=normal"
+if /i "%FONTE%"=="muito" set "FONTE_TAM=24"
 if /i "%FONTE%"=="muito" set "FONTE_X=12"
 if /i "%FONTE%"=="muito" set "FONTE_Y=24"
-set "COLS=100"
-if /i "%FONTE%"=="normal" set "COLS=115"
 if /i "%FONTE%"=="muito" set "COLS=85"
-mode con cols=%COLS% lines=42 >nul 2>&1
-powershell -NoProfile -Command "try{Add-Type -TypeDefinition 'using System;using System.Runtime.InteropServices;public static class FonteConsole{[StructLayout(LayoutKind.Sequential,CharSet=CharSet.Unicode)]public struct INFO{public uint cbSize;public uint nFont;public short X;public short Y;public int Family;public int Weight;[MarshalAs(UnmanagedType.ByValTStr,SizeConst=32)]public string Face;}[DllImport(\"kernel32.dll\",SetLastError=true)]public static extern bool SetCurrentConsoleFontEx(IntPtr h,bool max,ref INFO i);[DllImport(\"kernel32.dll\")]public static extern IntPtr GetStdHandle(int n);}'; $i=New-Object FonteConsole+INFO; $i.cbSize=[uint32][Runtime.InteropServices.Marshal]::SizeOf($i); $i.X=%FONTE_X%; $i.Y=%FONTE_Y%; $i.Family=54; $i.Weight=400; $i.Face='Consolas'; [void][FonteConsole]::SetCurrentConsoleFontEx([FonteConsole]::GetStdHandle(-11),$false,[ref]$i)}catch{}" >nul 2>&1
+if /i "%FONTE%"=="muito" set "FONTE_NOME=muito grande"
 exit /b 0
+
+:preparar_letra
+set "LETRA_REABRIR="
+set "LETRA_MSG="
+set "LETRA_AVISO="
+call :definir_tamanho_letra
+if defined WT_SESSION goto preparar_letra_wt
+call :aplicar_fonte_console
+if errorlevel 1 goto preparar_letra_falha
+set "LETRA_MSG=Letra %FONTE_NOME% (%FONTE_TAM%) aplicada nesta janela."
+exit /b 0
+:preparar_letra_falha
+set "LETRA_MSG=Nao consegui aplicar a letra %FONTE_NOME% nesta janela."
+set "LETRA_AVISO=Letra nao aplicada nesta janela. Veja Administracao, Tamanho da letra."
+exit /b 0
+:preparar_letra_wt
+mode con cols=%COLS% lines=42 >nul 2>&1
+if /i "%PAINEL_LETRA_OK%"=="%FONTE%" goto preparar_letra_wt_ok
+call :reabrir_wt_letra
+if "%LETRA_REABRIR%"=="1" exit /b 0
+set "LETRA_AVISO=%LETRA_MSG%"
+exit /b 0
+:preparar_letra_wt_ok
+echo %FONTE%>"%BASE%\letra-aplicada.txt"
+set "LETRA_MSG=Letra %FONTE_NOME% (%FONTE_TAM%) aplicada no Windows Terminal."
+exit /b 0
+
+:aplicar_fonte_console
+mode con cols=%COLS% lines=42 >nul 2>&1
+powershell -NoProfile -Command "try{Add-Type -TypeDefinition 'using System;using System.Runtime.InteropServices;public static class FonteConsole{[StructLayout(LayoutKind.Sequential,CharSet=CharSet.Unicode)]public struct INFO{public uint cbSize;public uint nFont;public short X;public short Y;public int Family;public int Weight;[MarshalAs(UnmanagedType.ByValTStr,SizeConst=32)]public string Face;}[DllImport(\"kernel32.dll\",SetLastError=true)]public static extern bool GetCurrentConsoleFontEx(IntPtr h,bool max,ref INFO i);[DllImport(\"kernel32.dll\",SetLastError=true)]public static extern bool SetCurrentConsoleFontEx(IntPtr h,bool max,ref INFO i);[DllImport(\"kernel32.dll\")]public static extern IntPtr GetStdHandle(int n);}'; $h=[FonteConsole]::GetStdHandle(-11); $i=New-Object FonteConsole+INFO; $i.cbSize=[uint32][Runtime.InteropServices.Marshal]::SizeOf($i); $ok=$false; if([FonteConsole]::GetCurrentConsoleFontEx($h,$false,[ref]$i)){$i.X=[int16]$env:FONTE_X; $i.Y=[int16]$env:FONTE_Y; $ok=[FonteConsole]::SetCurrentConsoleFontEx($h,$false,[ref]$i)}; if(-not $ok){$i=New-Object FonteConsole+INFO; $i.cbSize=[uint32][Runtime.InteropServices.Marshal]::SizeOf($i); $i.X=[int16]$env:FONTE_X; $i.Y=[int16]$env:FONTE_Y; $i.Family=54; $i.Weight=400; $i.Face='Consolas'; $ok=[FonteConsole]::SetCurrentConsoleFontEx($h,$false,[ref]$i)}; if($ok){exit 0}; exit 1}catch{exit 1}"
+set "COD=%errorlevel%"
+exit /b %COD%
+
+:gravar_perfil_wt
+powershell -NoProfile -Command "try{$dir=Join-Path $env:LOCALAPPDATA 'Microsoft\Windows Terminal\Fragments\PainelSuporte'; New-Item -ItemType Directory -Force -Path $dir | Out-Null; $cmd='cmd.exe /c set PAINEL_LETRA_OK='+$env:FONTE+'&&\"'+$env:PAINEL+'\"'; $perfil=[ordered]@{name='Painel de Suporte'; guid='{6e1c6edf-1699-5bdd-bcfa-55efd3ac0068}'; commandline=$cmd; startingDirectory=(Split-Path $env:PAINEL); font=[ordered]@{face='Consolas'; size=[int]$env:FONTE_TAM}}; $frag=[ordered]@{profiles=@($perfil)}; $json=$frag | ConvertTo-Json -Depth 5; Set-Content -LiteralPath (Join-Path $dir 'painel-suporte.json') -Value $json -Encoding UTF8; exit 0}catch{exit 1}"
+set "COD=%errorlevel%"
+exit /b %COD%
+
+:reabrir_wt_letra
+set "LETRA_REABRIR="
+where wt.exe >nul 2>&1
+if errorlevel 1 goto reabrir_wt_sem_wt
+call :gravar_perfil_wt
+if errorlevel 1 goto reabrir_wt_sem_perfil
+if exist "%BASE%\letra-aplicada.txt" del /q "%BASE%\letra-aplicada.txt" >nul 2>&1
+if /i "%~1"=="elevado" goto reabrir_wt_elevado
+net session >nul 2>&1
+if not errorlevel 1 goto reabrir_wt_elevado
+start "" wt.exe -w new -p "Painel de Suporte"
+goto reabrir_wt_esperar
+:reabrir_wt_elevado
+powershell -NoProfile -Command "try{Start-Process -FilePath 'wt.exe' -ArgumentList '-w new -p \"Painel de Suporte\"' -Verb RunAs -ErrorAction Stop; exit 0}catch{exit 1}"
+if errorlevel 1 goto reabrir_wt_cancelado
+:reabrir_wt_esperar
+set /a LETRA_TENT=0
+:reabrir_wt_loop
+ping -n 2 127.0.0.1 >nul 2>&1
+if exist "%BASE%\letra-aplicada.txt" goto reabrir_wt_ok
+set /a LETRA_TENT+=1
+if %LETRA_TENT% LSS 8 goto reabrir_wt_loop
+set "LETRA_MSG=A janela nova nao confirmou a abertura. O perfil Painel de Suporte ja foi criado com a letra %FONTE_NOME%; feche o Windows Terminal, abra o painel de novo, ou aperte Ctrl e a tecla + para aumentar a letra na hora."
+exit /b 1
+:reabrir_wt_ok
+set "LETRA_REABRIR=1"
+set "LETRA_MSG=Letra %FONTE_NOME% (%FONTE_TAM%) aplicada no Windows Terminal."
+exit /b 0
+:reabrir_wt_sem_wt
+set "LETRA_MSG=Nao encontrei o wt.exe neste computador. A escolha da letra ficou salva; use Ctrl e a tecla + para aumentar a letra na hora."
+exit /b 1
+:reabrir_wt_sem_perfil
+set "LETRA_MSG=Nao consegui criar o perfil do painel no Windows Terminal. A escolha da letra ficou salva; use Ctrl e a tecla + para aumentar a letra na hora."
+exit /b 1
+:reabrir_wt_cancelado
+set "LETRA_MSG=A reabertura foi cancelada ou nao foi autorizada. Nada foi fechado."
+exit /b 1
 
 :salvar_config
 > "%CONFIG%" echo cor=%COR%

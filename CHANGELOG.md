@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.3.1
+
+- Correção do tamanho da letra, que não funcionava no Windows Terminal: lá quem controla a fonte é o perfil, não a janela. O painel agora detecta o ambiente; no Windows Terminal cria um perfil próprio **Painel de Suporte** (fragmento em `%LOCALAPPDATA%\Microsoft\Windows Terminal\Fragments\PainelSuporte`, sem tocar nas configurações do usuário) com o tamanho salvo e reabre nele, fechando a janela antiga só depois que a nova confirma a abertura. Trocar o tamanho em Administração aplica na hora do mesmo jeito, e reabrir como administrador (tecla A) mantém a letra escolhida.
+- No console clássico, a fonte é aplicada conferindo o retorno do Windows (mantendo a fonte atual e mudando só o tamanho, com alternativa Consolas). A tela de tamanho da letra mostra o tamanho atual, confirma quando aplicou e, se falhar, diz o motivo e a alternativa (`Ctrl` + `+`).
+
 ## 2.3.0
 
 - Reparo: novo **PC leve (otimização)** com RAM livre na tela — ver quem consome RAM (processos agrupados), desligar programa da inicialização um por vez com confirmação `SIM` (registro e pastas de Inicialização, do usuário e da máquina), desligar aplicativos em segundo plano e efeitos visuais leves.
