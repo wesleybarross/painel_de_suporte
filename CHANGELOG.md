@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.1.0
+
+- Letra grande ao abrir, com tamanho ajustável em Administração (normal, grande, muito grande) e janela maior.
+- Diagnóstico completo em 1 clique; drivers com erro, programas de inicialização, reinicialização pendente, dispositivos USB, processos mais pesados e saúde detalhada de disco e bateria.
+- Rede: latência e estabilidade sem baixar arquivos. Impressoras: trabalhos na fila e impressora padrão. Segurança: firewall e administradores locais. Reparo: Limpeza de disco e espaço liberado nos temporários. winget: programas instalados.
+- Relatório para chamado mais completo, com aviso quando alguma seção falha.
+- Correções: cancelar não executa mais a ação seguinte; submenus voltam para a própria categoria; configuração inválida não quebra a abertura; cor e tamanho da letra não apagam um ao outro; trocar a senha não apaga a antiga antes de definir a nova; dados locais saem de `ProgramData` (erro de permissão sem administrador) com migração automática da senha e da configuração da 2.0; senha da Administração com PBKDF2 e confirmação; arquivo com quebras de linha do Windows (CRLF).
+
 ## 2.0.0
 
 - Menu reorganizado por categorias.

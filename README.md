@@ -1,4 +1,4 @@
-# Painel de Suporte 2.0
+# Painel de Suporte 2.1
 
 Painel em lote (`.bat`) para suporte técnico no Windows, organizado por categorias.
 
@@ -6,24 +6,30 @@ Painel em lote (`.bat`) para suporte técnico no Windows, organizado por categor
 
 1. Baixe `painel_de_suporte.bat`.
 2. Para ações de reparo, clique com o botão direito e escolha **Executar como administrador**.
-3. Escolha a categoria no menu.
+3. Escolha a categoria no menu. Ao terminar uma opção, o painel volta para a mesma categoria.
 
-## Novidades da 2.0
+A letra já abre grande. Para mudar: **Administração > Tamanho da letra** (normal, grande ou muito grande). No Windows Terminal, o tamanho da fonte é controlado nas configurações dele.
 
-- Menu por categorias: Resumo, Diagnóstico, Rede, Reparo, Impressoras, Segurança, Relatório, winget e Administração.
-- **Resumo do computador**: modelo, Windows/build, processador, memória, disco e tempo ligado.
-- **Relatório para chamado** em TXT na Área de Trabalho, sem número de série.
-- **Administração** com senha criada no primeiro uso e guardada somente no computador, como hash com salt em `%ProgramData%\PainelSuporte`. Nenhuma senha fica no código.
-- Ações perigosas pedem confirmação forte (`SIM`); reparo guiado cria ponto de restauração antes de DISM + SFC.
-- Sem `wmic` (usa PowerShell/CIM), sem download automático e sem executar arquivo baixado.
-- Log local das ações em `%ProgramData%\PainelSuporte\painel.log`.
-- Cor do painel salva na configuração local.
+## Categorias
+
+- **Resumo do computador**: fabricante, modelo, Windows/build, processador, memória, disco, IP, tempo ligado e reinicialização pendente.
+- **Diagnóstico**: diagnóstico completo em 1 clique, discos e saúde detalhada (SSD/NVMe), memória/CPU e processos mais pesados, bateria e saúde da bateria, erros recentes, serviços, unidades mapeadas/proxy, drivers com erro, programas que iniciam com o Windows, reinicialização pendente e dispositivos USB.
+- **Rede**: IP, teste de gateway/internet/DNS, limpar cache DNS, renovar IP, reset de rede e latência/estabilidade sem baixar arquivos.
+- **Reparo do Windows**: DISM + SFC guiado com ponto de restauração, temporários (com espaço liberado), reset do Windows Update, CHKDSK, ponto de restauração, gpupdate e Limpeza de disco.
+- **Impressoras**: lista e impressora padrão, trabalhos na fila, reiniciar spooler e limpar fila.
+- **Segurança**: status do Defender, verificação rápida, assinaturas, firewall e administradores locais.
+- **Relatório para chamado**: TXT na Área de Trabalho com resumo, discos, processos, drivers com erro, inicialização, impressoras, antivírus, firewall e erros recentes. Sem número de série.
+- **Programas (winget)**: atualizações disponíveis, atualizar tudo e programas instalados.
+- **Administração**: senha criada no primeiro uso e guardada somente no computador, como hash forte (PBKDF2) em `%LOCALAPPDATA%\PainelSuporte`. Nenhuma senha fica no código. Também concentra log, cor, tamanho da letra e verificação de nova versão.
 
 ## Segurança
 
 - Não coloque senha dentro do script: o repositório é público.
+- Ações perigosas pedem confirmação forte (`SIM`) e, quando necessário, Administrador do Windows.
+- Sem `wmic` (usa PowerShell/CIM), sem download automático e sem executar arquivo baixado.
 - O relatório contém nome do PC, usuário e IP. Revise antes de anexar a um chamado.
 - A verificação de nova versão apenas abre a página de releases no GitHub; nada é baixado ou executado automaticamente.
+- Log local das ações em `%LOCALAPPDATA%\PainelSuporte\painel.log`.
 
 ## Requisitos
 
