@@ -1,8 +1,9 @@
 @echo off
 setlocal EnableExtensions EnableDelayedExpansion
 chcp 65001 >nul
-title Painel de Suporte 2.1
-set "VERSAO=2.1.0"
+title Painel de Suporte 2.2
+set "VERSAO=2.2.0"
+set "PAINEL=%~f0"
 rem Pasta local do usuario: nao exige administrador e evita erro de permissao
 rem que acontecia ao gravar em ProgramData sem elevacao.
 set "BASE=%LOCALAPPDATA%\PainelSuporte"
@@ -49,11 +50,12 @@ echo   6  Seguranca
 echo   7  Relatorio para chamado
 echo   8  Atualizacoes de programas (winget)
 echo   9  Administracao
+echo   A  Reabrir como administrador (novo)
 echo   0  Sair
 echo.
 echo   Letra pequena? Administracao ^> Tamanho da letra.
 echo.
-choice /c 1234567890 /n /m "Escolha uma opcao: "
+choice /c 123456789A0 /n /m "Escolha uma opcao: "
 set "OP=%errorlevel%"
 if "%OP%"=="1" goto resumo
 if "%OP%"=="2" goto diagnostico
@@ -64,10 +66,26 @@ if "%OP%"=="6" goto seguranca
 if "%OP%"=="7" goto relatorio
 if "%OP%"=="8" goto winget
 if "%OP%"=="9" goto admin_login
-if "%OP%"=="10" goto sair
+if "%OP%"=="10" goto reabrir_admin
+if "%OP%"=="11" goto sair
 goto menu
 
 :resumo
+set "RETORNO=resumo"
+cls
+echo ================= RESUMO DO COMPUTADOR =================
+echo  1  Ver resumo
+echo  2  Copiar resumo para chamado (novo)
+echo  0  Voltar
+echo.
+choice /c 120 /n /m "Escolha: "
+set "OP=%errorlevel%"
+if "%OP%"=="1" goto resumo_ver
+if "%OP%"=="2" goto resumo_copiar
+if "%OP%"=="3" goto menu
+goto resumo
+
+:resumo_ver
 cls
 echo ================= RESUMO DO COMPUTADOR =================
 call :ps_resumo
@@ -75,13 +93,21 @@ set "CODR=%errorlevel%"
 echo.
 call :ps_pendente
 call :resultado "Resumo do computador" %CODR%
-goto voltar
+goto voltar_sub
+
+:resumo_copiar
+cls
+echo ============ COPIAR RESUMO PARA CHAMADO ============
+call :ps_copiar_resumo
+set "COD=%errorlevel%"
+call :resultado "Resumo copiar chamado" %COD%
+goto voltar_sub
 
 :diagnostico
 set "RETORNO=diagnostico"
 cls
 echo ================= DIAGNOSTICO =================
-echo  A  Diagnostico completo em 1 clique (novo)
+echo  A  Diagnostico completo em 1 clique (salva em arquivo)
 echo.
 echo  1  Discos e saude detalhada
 echo  2  Memoria, CPU e processos mais pesados
@@ -92,10 +118,15 @@ echo  6  Unidades mapeadas e proxy
 echo  7  Drivers e dispositivos com erro (novo)
 echo  8  Programas que iniciam com o Windows (novo)
 echo  9  Reinicializacao pendente (novo)
-echo  B  Dispositivos USB conectados (novo)
+echo  B  Dispositivos USB conectados
+echo  C  Pastas que mais ocupam espaco (novo)
+echo  D  Windows Update (novo)
+echo  E  Ferramentas rapidas (novo)
+echo  F  Programa travado (fechar com confirmacao) (novo)
+echo  G  Hora do computador (novo)
 echo  0  Voltar
 echo.
-choice /c A123456789B0 /n /m "Escolha: "
+choice /c A123456789BCDEFG0 /n /m "Escolha: "
 set "OP=%errorlevel%"
 if "%OP%"=="1" goto diag_completo
 if "%OP%"=="2" goto diag_discos
@@ -108,13 +139,37 @@ if "%OP%"=="8" goto diag_drivers
 if "%OP%"=="9" goto diag_startup
 if "%OP%"=="10" goto diag_pendente
 if "%OP%"=="11" goto diag_usb
-if "%OP%"=="12" goto menu
+if "%OP%"=="12" goto diag_pastas
+if "%OP%"=="13" goto diag_update
+if "%OP%"=="14" goto diag_ferramentas
+if "%OP%"=="15" goto diag_travado
+if "%OP%"=="16" goto diag_hora
+if "%OP%"=="17" goto menu
 goto diagnostico
 
 :diag_completo
 cls
 echo ================= DIAGNOSTICO COMPLETO =================
 echo Aguarde, coletando informacoes...
+call :area_trabalho
+for /f %%I in ('powershell -NoProfile -Command "Get-Date -Format yyyyMMdd-HHmmss"') do set "CARIMBO=%%I"
+set "ARQ=%AREA%\diagnostico-suporte-%COMPUTERNAME%-%CARIMBO%.txt"
+call :diag_completo_corpo >"%ARQ%" 2>&1
+if not exist "%ARQ%" goto diag_completo_sem_arquivo
+type "%ARQ%"
+echo.
+echo Resultado salvo em: %ARQ%
+call :log "Diagnostico completo salvo em arquivo"
+goto voltar_sub
+:diag_completo_sem_arquivo
+echo Nao foi possivel salvar o arquivo. Mostrando na tela:
+call :diag_completo_corpo
+call :log "Diagnostico completo sem arquivo"
+goto voltar_sub
+
+:diag_completo_corpo
+echo DIAGNOSTICO COMPLETO %VERSAO% - %DATE% %TIME%
+echo Computador: %COMPUTERNAME%  Usuario: %USERNAME%
 echo.
 echo --- Resumo ---
 call :ps_resumo
@@ -143,10 +198,8 @@ echo.
 echo --- Antivirus ---
 call :ps_defender
 echo.
-echo Diagnostico completo finalizado. Para anexar ao chamado,
-echo use a opcao 7 do menu principal: Relatorio para chamado.
-call :log "Diagnostico completo executado"
-goto voltar_sub
+echo Diagnostico completo finalizado.
+exit /b 0
 
 :diag_discos
 cls
@@ -233,6 +286,80 @@ set "COD=%errorlevel%"
 call :resultado "Diagnostico USB" %COD%
 goto voltar_sub
 
+:diag_pastas
+cls
+echo ============ PASTAS QUE MAIS OCUPAM ESPACO ============
+echo Somente leitura: nada sera apagado. Pode demorar um pouco.
+echo.
+call :ps_pastas
+set "COD=%errorlevel%"
+call :resultado "Diagnostico pastas espaco" %COD%
+goto voltar_sub
+
+:diag_update
+cls
+echo ================= WINDOWS UPDATE =================
+echo Consultando... a busca de pendentes pode demorar.
+echo.
+call :ps_windows_update
+set "COD=%errorlevel%"
+call :resultado "Diagnostico Windows Update" %COD%
+goto voltar_sub
+
+:diag_ferramentas
+cls
+echo ================= FERRAMENTAS RAPIDAS =================
+echo  1  Gerenciador de dispositivos
+echo  2  Servicos do Windows
+echo  3  Visualizador de eventos
+echo  4  Informacoes do sistema (msinfo32)
+echo  0  Voltar
+echo.
+choice /c 12340 /n /m "Escolha: "
+set "OP=%errorlevel%"
+if "%OP%"=="1" start "" devmgmt.msc
+if "%OP%"=="2" start "" services.msc
+if "%OP%"=="3" start "" eventvwr.msc
+if "%OP%"=="4" start "" msinfo32.exe
+if "%OP%"=="5" goto diagnostico
+call :log "Ferramenta rapida opcao %OP%"
+goto diag_ferramentas
+
+:diag_travado
+cls
+echo ================= PROGRAMA TRAVADO =================
+call :ps_programa_travado
+set "COD=%errorlevel%"
+call :resultado "Diagnostico programa travado" %COD%
+goto voltar_sub
+
+:diag_hora
+cls
+echo ================= HORA DO COMPUTADOR =================
+echo Hora errada pode quebrar login e acesso a sistemas.
+echo.
+powershell -NoProfile -Command "'Agora: '+(Get-Date -Format 'dd/MM/yyyy HH:mm:ss')"
+echo.
+w32tm /query /source 2>nul
+w32tm /query /status 2>nul
+echo.
+echo  1  Sincronizar a hora agora
+echo  0  Voltar
+echo.
+choice /c 10 /n /m "Escolha: "
+set "OP=%errorlevel%"
+if "%OP%"=="2" goto diagnostico
+call :admin_windows
+if errorlevel 1 goto voltar_sub
+call :confirmar "Sincronizar a hora do computador agora?"
+if errorlevel 1 goto voltar_sub
+net start w32time >nul 2>&1
+w32tm /resync /force
+set "COD=%errorlevel%"
+powershell -NoProfile -Command "'Hora depois da sincronizacao: '+(Get-Date -Format 'dd/MM/yyyy HH:mm:ss')"
+call :resultado "Hora sincronizar" %COD%
+goto voltar_sub
+
 :rede
 set "RETORNO=rede"
 cls
@@ -242,10 +369,13 @@ echo  2  Testar gateway, internet e DNS
 echo  3  Limpar cache DNS
 echo  4  Renovar IP
 echo  5  Reset de rede (requer reiniciar)
-echo  6  Latencia e estabilidade da conexao (novo)
+echo  6  Latencia e estabilidade da conexao
+echo  7  Ver DHCP (novo)
+echo  8  Testar servidor e porta (novo)
+echo  9  Wi-Fi e cabo (novo)
 echo  0  Voltar
 echo.
-choice /c 1234560 /n /m "Escolha: "
+choice /c 1234567890 /n /m "Escolha: "
 set "OP=%errorlevel%"
 if "%OP%"=="1" goto rede_ip
 if "%OP%"=="2" goto rede_teste
@@ -253,7 +383,10 @@ if "%OP%"=="3" goto rede_dns
 if "%OP%"=="4" goto rede_renovar
 if "%OP%"=="5" goto rede_reset
 if "%OP%"=="6" goto rede_latencia
-if "%OP%"=="7" goto menu
+if "%OP%"=="7" goto rede_dhcp
+if "%OP%"=="8" goto rede_porta
+if "%OP%"=="9" goto rede_wifi
+if "%OP%"=="10" goto menu
 goto rede
 
 :rede_ip
@@ -313,6 +446,34 @@ echo.
 powershell -NoProfile -Command "$alvos=@(); $g=(Get-NetRoute -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue | Sort-Object RouteMetric | Select-Object -First 1).NextHop; if($g){$alvos+=$g}; $alvos+='8.8.8.8'; foreach($a in $alvos){$r=Test-Connection $a -Count 10 -ErrorAction SilentlyContinue; if($r){$m=$r | Measure-Object ResponseTime -Average -Minimum -Maximum; 'Alvo '+$a+': respostas '+$m.Count+'/10, media '+[math]::Round($m.Average)+' ms, minimo '+$m.Minimum+' ms, maximo '+$m.Maximum+' ms'}else{'Alvo '+$a+': sem resposta'}}; $t=Measure-Command {Resolve-DnsName www.microsoft.com -ErrorAction SilentlyContinue | Out-Null}; 'Tempo de consulta DNS: '+[math]::Round($t.TotalMilliseconds)+' ms'"
 set "COD=%errorlevel%"
 call :resultado "Rede latencia" %COD%
+goto voltar_sub
+
+:rede_dhcp
+cls
+echo ================= DHCP =================
+echo Quem entregou o endereco IP deste computador:
+echo.
+call :ps_dhcp
+set "COD=%errorlevel%"
+call :resultado "Rede DHCP" %COD%
+goto voltar_sub
+
+:rede_porta
+cls
+echo ============ TESTAR SERVIDOR E PORTA ============
+echo Exemplo: servidor da empresa, porta 443 ou 3389.
+echo.
+call :ps_testar_porta
+set "COD=%errorlevel%"
+call :resultado "Rede testar porta" %COD%
+goto voltar_sub
+
+:rede_wifi
+cls
+echo ================= WI-FI E CABO =================
+call :ps_wifi_cabo
+set "COD=%errorlevel%"
+call :resultado "Rede wifi cabo" %COD%
 goto voltar_sub
 
 :reparo
@@ -534,20 +695,68 @@ call :resultado "Seguranca administradores" %COD%
 goto voltar_sub
 
 :relatorio
+set "RETORNO=relatorio"
+cls
+echo ================= RELATORIO PARA CHAMADO =================
+echo  1  Gerar relatorio em arquivo
+echo  2  Atendimento rapido: relatorio + copiar resumo (novo)
+echo  0  Voltar
+echo.
+choice /c 120 /n /m "Escolha: "
+set "OP=%errorlevel%"
+if "%OP%"=="1" goto relatorio_gerar
+if "%OP%"=="2" goto atendimento_rapido
+if "%OP%"=="3" goto menu
+goto relatorio
+
+:relatorio_gerar
 cls
 echo O relatorio inclui nome do PC, usuario, IP, modelo, Windows,
 echo discos, drivers com erro, inicializacao, impressoras,
 echo antivirus, firewall e erros recentes. Nao inclui numero de serie.
 call :confirmar "Gerar relatorio na Area de Trabalho?"
-if errorlevel 1 goto menu
-for /f "usebackq delims=" %%I in (`powershell -NoProfile -Command "[Environment]::GetFolderPath('Desktop')"`) do set "AREA=%%I"
-if not defined AREA set "AREA=%USERPROFILE%\Desktop"
-if not exist "%AREA%" set "AREA=%USERPROFILE%"
+if errorlevel 1 goto relatorio
+call :gerar_relatorio
+if errorlevel 1 goto relatorio_erro
+echo.
+echo Relatorio criado: %ARQ%
+if "%FALHA%"=="1" echo Aviso: algumas secoes podem estar incompletas.
+call :log "Relatorio gerado falha=%FALHA%"
+call :confirmar "Abrir a pasta com o relatorio selecionado?"
+if errorlevel 1 goto voltar_sub
+explorer /select,"%ARQ%"
+goto voltar_sub
+:relatorio_erro
+echo Falha ao criar o relatorio em %AREA%.
+call :log "Relatorio falhou"
+goto voltar_sub
+
+:atendimento_rapido
+cls
+echo ================= ATENDIMENTO RAPIDO =================
+echo Em 1 clique: gera o relatorio na Area de Trabalho e copia
+echo o resumo curto para colar no chamado.
+call :confirmar "Fazer o atendimento rapido agora?"
+if errorlevel 1 goto relatorio
+call :gerar_relatorio
+if errorlevel 1 goto relatorio_erro
+echo.
+echo Relatorio criado: %ARQ%
+if "%FALHA%"=="1" echo Aviso: algumas secoes podem estar incompletas.
+echo.
+call :ps_copiar_resumo
+set "COD=%errorlevel%"
+if not "%COD%"=="0" echo Aviso: nao foi possivel copiar o resumo.
+call :log "Atendimento rapido relatorio e resumo codigo=%COD%"
+goto voltar_sub
+
+:gerar_relatorio
+call :area_trabalho
 for /f %%I in ('powershell -NoProfile -Command "Get-Date -Format yyyyMMdd-HHmmss"') do set "CARIMBO=%%I"
 set "ARQ=%AREA%\relatorio-suporte-%COMPUTERNAME%-%CARIMBO%.txt"
 set "FALHA=0"
 > "%ARQ%" echo RELATORIO DE SUPORTE %VERSAO% - %DATE% %TIME%
-if errorlevel 1 goto relatorio_erro
+if errorlevel 1 exit /b 1
 >>"%ARQ%" echo Computador: %COMPUTERNAME%  Usuario: %USERNAME%
 >>"%ARQ%" echo.
 >>"%ARQ%" echo ===== RESUMO =====
@@ -584,19 +793,8 @@ call :ps_firewall >>"%ARQ%" 2>&1
 >>"%ARQ%" echo.
 >>"%ARQ%" echo ===== ERROS RECENTES =====
 call :ps_erros >>"%ARQ%" 2>&1
-if not exist "%ARQ%" goto relatorio_erro
-echo.
-echo Relatorio criado: %ARQ%
-if "%FALHA%"=="1" echo Aviso: algumas secoes podem estar incompletas.
-call :log "Relatorio gerado falha=%FALHA%"
-call :confirmar "Abrir a pasta com o relatorio selecionado?"
-if errorlevel 1 goto voltar
-explorer /select,"%ARQ%"
-goto voltar
-:relatorio_erro
-echo Falha ao criar o relatorio em %AREA%.
-call :log "Relatorio falhou"
-goto voltar
+if not exist "%ARQ%" exit /b 1
+exit /b 0
 
 :winget
 set "RETORNO=winget"
@@ -610,15 +808,17 @@ cls
 echo ============ PROGRAMAS (winget) ============
 echo  1  Listar atualizacoes disponiveis
 echo  2  Atualizar todos os programas
-echo  3  Listar programas instalados (novo)
+echo  3  Listar programas instalados
+echo  4  Buscar programa instalado (novo)
 echo  0  Voltar
 echo.
-choice /c 1230 /n /m "Escolha: "
+choice /c 12340 /n /m "Escolha: "
 set "OP=%errorlevel%"
 if "%OP%"=="1" goto winget_listar
 if "%OP%"=="2" goto winget_atualizar
 if "%OP%"=="3" goto winget_instalados
-if "%OP%"=="4" goto menu
+if "%OP%"=="4" goto winget_buscar
+if "%OP%"=="5" goto menu
 goto winget_menu
 
 :winget_listar
@@ -642,6 +842,14 @@ cls
 winget list --accept-source-agreements
 set "COD=%errorlevel%"
 call :resultado_winget "winget instalados" %COD%
+goto voltar_sub
+
+:winget_buscar
+cls
+echo ============ BUSCAR PROGRAMA INSTALADO ============
+call :ps_buscar_programa
+set "COD=%errorlevel%"
+call :resultado_winget "winget buscar programa" %COD%
 goto voltar_sub
 
 :admin_login
@@ -844,7 +1052,73 @@ powershell -NoProfile -Command "try{Get-NetFirewallProfile -ErrorAction Stop | S
 set "COD=%errorlevel%"
 exit /b %COD%
 
+:ps_copiar_resumo
+powershell -NoProfile -Command "$os=Get-CimInstance Win32_OperatingSystem; $pc=Get-CimInstance Win32_ComputerSystem; $ip=Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object {$_.IPAddress -notlike '169.*' -and $_.IPAddress -ne '127.0.0.1'} | Select-Object -First 1; $linhas=@('Computador: '+$env:COMPUTERNAME,'Usuario: '+$env:USERNAME,'IP: '+$ip.IPAddress,'Modelo: '+$pc.Manufacturer+' '+$pc.Model,'Windows: '+$os.Caption+' build '+$os.BuildNumber); $texto=$linhas -join [Environment]::NewLine; try{Set-Clipboard -Value $texto -ErrorAction Stop; 'Resumo copiado. Agora e so colar no chamado (Ctrl+V).'; ''; $texto}catch{'Nao foi possivel copiar: '+$_.Exception.Message; exit 1}"
+set "COD=%errorlevel%"
+exit /b %COD%
+
+:ps_dhcp
+powershell -NoProfile -Command "$a=Get-CimInstance Win32_NetworkAdapterConfiguration -Filter 'IPEnabled=True' -ErrorAction SilentlyContinue; if(-not $a){'Nenhum adaptador de rede ativo encontrado.'; exit 1}; foreach($n in $a){[pscustomobject][ordered]@{'Adaptador'=$n.Description; 'DHCP ativado'=if($n.DHCPEnabled){'Sim'}else{'Nao (IP fixo/manual)'}; 'Servidor DHCP'=$n.DHCPServer; 'IP'=($n.IPAddress -join ', '); 'Gateway'=($n.DefaultIPGateway -join ', '); 'DNS'=($n.DNSServerSearchOrder -join ', '); 'Concessao obtida'=$n.DHCPLeaseObtained; 'Concessao expira'=$n.DHCPLeaseExpires} | Format-List}"
+set "COD=%errorlevel%"
+exit /b %COD%
+
+:ps_testar_porta
+powershell -NoProfile -Command "$h=(Read-Host 'Servidor ou IP').Trim(); if($h -notmatch '^[A-Za-z0-9][A-Za-z0-9._-]*$'){'Endereco invalido. Use nome ou IP, sem espacos.'; exit 2}; $pTxt=(Read-Host 'Porta').Trim(); $porta=0; if(-not [int]::TryParse($pTxt,[ref]$porta) -or $porta -lt 1 -or $porta -gt 65535){'Porta invalida. Use um numero de 1 a 65535.'; exit 2}; $sw=[Diagnostics.Stopwatch]::StartNew(); $c=New-Object Net.Sockets.TcpClient; try{$iar=$c.BeginConnect($h,$porta,$null,$null); if($iar.AsyncWaitHandle.WaitOne(3000)){$c.EndConnect($iar); $sw.Stop(); 'Respondeu: '+$h+' porta '+$porta+' em '+$sw.ElapsedMilliseconds+' ms.'}else{'Nao respondeu em 3 segundos: '+$h+' porta '+$porta+'. Pode estar fora do ar, bloqueado ou com a porta fechada.'; exit 1}}catch{'Nao conseguiu conectar em '+$h+' porta '+$porta+': '+$_.Exception.Message; exit 1}finally{$c.Close()}"
+set "COD=%errorlevel%"
+exit /b %COD%
+
+:ps_pastas
+powershell -NoProfile -Command "$lista=@([pscustomobject]@{Nome='Downloads'; Caminho=(Join-Path $env:USERPROFILE 'Downloads')},[pscustomobject]@{Nome='Area de Trabalho'; Caminho=[Environment]::GetFolderPath('Desktop')},[pscustomobject]@{Nome='Documentos'; Caminho=[Environment]::GetFolderPath('MyDocuments')},[pscustomobject]@{Nome='Imagens'; Caminho=[Environment]::GetFolderPath('MyPictures')},[pscustomobject]@{Nome='Videos'; Caminho=[Environment]::GetFolderPath('MyVideos')},[pscustomobject]@{Nome='Temporarios'; Caminho=$env:TEMP}); $r=foreach($p in $lista){$soma=0; if($p.Caminho -and (Test-Path -LiteralPath $p.Caminho)){$soma=(Get-ChildItem -LiteralPath $p.Caminho -Recurse -File -Force -ErrorAction SilentlyContinue | Measure-Object Length -Sum).Sum; if($null -eq $soma){$soma=0}}; [pscustomobject]@{Pasta=$p.Nome; TamanhoGB=[math]::Round($soma/1GB,2); Caminho=$p.Caminho}}; $r | Sort-Object TamanhoGB -Descending | Format-Table -AutoSize"
+set "COD=%errorlevel%"
+exit /b %COD%
+
+:ps_windows_update
+powershell -NoProfile -Command "'Ultimas atualizacoes instaladas:'; $h=Get-HotFix -ErrorAction SilentlyContinue | Sort-Object InstalledOn -Descending | Select-Object -First 5; if($h){$h | Select-Object HotFixID,Description,InstalledOn | Format-Table -AutoSize}else{'Nenhuma atualizacao listada.'}; $r=Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\Results\Detect' -ErrorAction SilentlyContinue; if($r -and $r.LastSuccessTime){'Ultima busca com sucesso: '+$r.LastSuccessTime}else{'Ultima busca: nao registrada.'}; ''; 'Atualizacoes pendentes:'; try{$sess=New-Object -ComObject Microsoft.Update.Session; $busca=$sess.CreateUpdateSearcher(); $res=$busca.Search('IsInstalled=0 and IsHidden=0'); if($res.Updates.Count -eq 0){'Nenhuma atualizacao pendente encontrada.'}else{'Pendentes: '+$res.Updates.Count; for($i=0;$i -lt [math]::Min(10,$res.Updates.Count);$i++){' - '+$res.Updates.Item($i).Title}}}catch{'Nao foi possivel consultar pendentes agora: '+$_.Exception.Message}"
+set "COD=%errorlevel%"
+exit /b %COD%
+
+:ps_wifi_cabo
+powershell -NoProfile -Command "'Adaptadores de rede:'; $ad=Get-NetAdapter -ErrorAction SilentlyContinue; if($ad){$ad | Select-Object Name,InterfaceDescription,Status,LinkSpeed | Format-Table -AutoSize}else{'Nenhum adaptador listado.'}; ''; 'Wi-Fi:'; $w=netsh wlan show interfaces; $linhas=$w | Where-Object {$_ -match '^\s*SSID\s*:' -or $_ -match '^\s*(Sinal|Signal)\s*:' -or $_ -match '^\s*(Canal|Channel)\s*:' -or $_ -match '^\s*(Estado|State)\s*:'}; if($linhas){$linhas | ForEach-Object {$_.Trim()}}else{'Wi-Fi nao conectado ou sem adaptador Wi-Fi.'}"
+set "COD=%errorlevel%"
+exit /b %COD%
+
+:ps_programa_travado
+powershell -NoProfile -Command "Get-Process | Sort-Object WorkingSet64 -Descending | Select-Object -First 15 Name,Id,@{n='MemoriaMB';e={[math]::Round($_.WorkingSet64/1MB)}},@{n='CPU_segundos';e={if($_.CPU){[math]::Round($_.CPU)}else{0}}} | Format-Table -AutoSize; $txt=(Read-Host 'PID do programa travado (0 para cancelar)').Trim(); if($txt -notmatch '^[0-9]+$'){'PID invalido.'; exit 2}; $alvo=[int]$txt; if($alvo -eq 0){'Cancelado. Nada foi fechado.'; exit 0}; if($alvo -le 4 -or $alvo -eq $PID){'Esse processo e do sistema e nao pode ser fechado aqui.'; exit 2}; $proc=Get-Process -Id $alvo -ErrorAction SilentlyContinue; if(-not $proc){'Nenhum programa com esse PID.'; exit 1}; $criticos=@('system','registry','smss','csrss','wininit','winlogon','services','lsass','svchost','dwm','explorer','cmd','powershell','conhost','spoolsv','fontdrvhost','sihost','taskhostw','ctfmon'); if($criticos -contains $proc.ProcessName.ToLower()){'Esse programa e importante para o Windows e nao sera fechado aqui: '+$proc.ProcessName; exit 2}; ''; 'Programa escolhido: '+$proc.ProcessName+' (PID '+$proc.Id+')'; try{'Caminho: '+$proc.Path}catch{}; $conf=Read-Host 'Digite SIM para fechar este programa'; if($conf -cne 'SIM'){'Cancelado. Nada foi fechado.'; exit 0}; try{if($proc.MainWindowHandle -ne 0){[void]$proc.CloseMainWindow(); if($proc.WaitForExit(3000)){'Programa fechado.'; exit 0}}; Stop-Process -Id $alvo -Force -ErrorAction Stop; Start-Sleep -Milliseconds 500; if(Get-Process -Id $alvo -ErrorAction SilentlyContinue){'O programa ainda esta aberto.'; exit 1}else{'Programa fechado.'}}catch{'Nao foi possivel fechar: '+$_.Exception.Message; exit 1}"
+set "COD=%errorlevel%"
+exit /b %COD%
+
+:ps_buscar_programa
+powershell -NoProfile -Command "$t=(Read-Host 'Parte do nome do programa').Trim(); if($t.Length -lt 2 -or $t -notmatch '^[A-Za-z0-9 .+_-]+$'){'Digite pelo menos 2 letras do nome, sem simbolos.'; exit 2}; & winget list $t --accept-source-agreements; exit $LASTEXITCODE"
+set "COD=%errorlevel%"
+exit /b %COD%
+
 rem ---------- Utilidades ----------
+
+:reabrir_admin
+cls
+net session >nul 2>&1
+if errorlevel 1 goto reabrir_elevado
+echo O painel ja esta aberto como Administrador do Windows.
+pause
+goto menu
+:reabrir_elevado
+echo O Windows vai pedir confirmacao (UAC) para reabrir o painel
+echo como Administrador. Esta janela so fecha se a nova abrir.
+powershell -NoProfile -Command "try{Start-Process -FilePath $env:PAINEL -Verb RunAs -ErrorAction Stop; exit 0}catch{Write-Host 'Nao foi possivel reabrir como administrador.'; exit 1}"
+if errorlevel 1 goto reabrir_falha
+call :log "Painel reaberto como administrador"
+goto sair
+:reabrir_falha
+call :log "Reabrir como administrador cancelado ou falhou"
+pause
+goto menu
+
+:area_trabalho
+set "AREA="
+for /f "usebackq delims=" %%I in (`powershell -NoProfile -Command "[Environment]::GetFolderPath('Desktop')"`) do set "AREA=%%I"
+if not defined AREA set "AREA=%USERPROFILE%\Desktop"
+if not exist "%AREA%" set "AREA=%USERPROFILE%"
+exit /b 0
 
 :aplicar_fonte
 set "FONTE_X=10"

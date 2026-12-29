@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.2.0
+
+- Rede: ver DHCP (adaptador, servidor, IP, gateway, DNS e concessão), testar servidor e porta com entrada validada e Wi-Fi/cabo (rede conectada, sinal e velocidade do link).
+- Resumo: copiar resumo curto para colar no chamado. Relatório: atendimento rápido em 1 clique (relatório em arquivo + resumo copiado). Diagnóstico completo também salva o resultado em TXT na Área de Trabalho.
+- Diagnóstico: pastas que mais ocupam espaço (somente leitura), Windows Update (últimas atualizações, última busca e pendentes), ferramentas rápidas, programa travado com confirmação forte e proteção a processos do sistema, e hora do computador com sincronização.
+- Programas (winget): buscar programa instalado pelo nome.
+- Menu principal: tecla A reabre o painel como administrador (UAC), sem fechar a janela atual se a nova não abrir.
+
 ## 2.1.0
 
 - Letra grande ao abrir, com tamanho ajustável em Administração (normal, grande, muito grande) e janela maior.
