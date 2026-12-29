@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.3.0
+
+- Reparo: novo **PC leve (otimização)** com RAM livre na tela — ver quem consome RAM (processos agrupados), desligar programa da inicialização um por vez com confirmação `SIM` (registro e pastas de Inicialização, do usuário e da máquina), desligar aplicativos em segundo plano e efeitos visuais leves.
+- Reversível: manifesto de backup em `%LOCALAPPDATA%\PainelSuporte\otimizacao\manifesto.json` gravado antes de qualquer mudança, atalhos movidos para backup (nunca apagados) e opção **Restaurar tudo** com relatório do que voltou ou falhou. Otimizar de novo não sobrescreve o valor original guardado.
+- Proteção: itens de segurança/antivírus, drivers, rede/VPN, áudio e impressão são recusados; itens da máquina pedem Administrador (tecla A do menu principal); nenhum serviço, antivírus, Windows Update, rede, impressora ou memória virtual é alterado. Desligar da inicialização só faz efeito após reiniciar.
+
 ## 2.2.0
 
 - Rede: ver DHCP (adaptador, servidor, IP, gateway, DNS e concessão), testar servidor e porta com entrada validada e Wi-Fi/cabo (rede conectada, sinal e velocidade do link).

@@ -1,4 +1,4 @@
-# Painel de Suporte 2.2
+# Painel de Suporte 2.3
 
 Painel em lote (`.bat`) para suporte técnico no Windows, organizado por categorias.
 
@@ -15,7 +15,7 @@ A letra já abre grande. Para mudar: **Administração > Tamanho da letra** (nor
 - **Resumo do computador**: fabricante, modelo, Windows/build, processador, memória, disco, IP, tempo ligado, reinicialização pendente e copiar resumo curto para colar no chamado.
 - **Diagnóstico**: diagnóstico completo em 1 clique (salva o resultado em TXT na Área de Trabalho), discos e saúde detalhada (SSD/NVMe), memória/CPU e processos mais pesados, bateria e saúde da bateria, erros recentes, serviços, unidades mapeadas/proxy, drivers com erro, programas que iniciam com o Windows, reinicialização pendente, dispositivos USB, pastas que mais ocupam espaço (somente leitura), Windows Update (últimas atualizações e pendentes), ferramentas rápidas, programa travado (fecha com confirmação, recusando processos do sistema) e hora do computador (ver e sincronizar).
 - **Rede**: IP, teste de gateway/internet/DNS, limpar cache DNS, renovar IP, reset de rede, latência/estabilidade sem baixar arquivos, ver DHCP (servidor, concessão e vencimento), testar servidor e porta e Wi-Fi/cabo (rede, sinal e velocidade do link).
-- **Reparo do Windows**: DISM + SFC guiado com ponto de restauração, temporários (com espaço liberado), reset do Windows Update, CHKDSK, ponto de restauração, gpupdate e Limpeza de disco.
+- **Reparo do Windows**: DISM + SFC guiado com ponto de restauração, temporários (com espaço liberado), reset do Windows Update, CHKDSK, ponto de restauração, gpupdate, Limpeza de disco e **PC leve (otimização)**: ver quem consome RAM, desligar programa da inicialização (um por vez, com confirmação), desligar aplicativos em segundo plano, efeitos visuais leves e **Restaurar tudo**. Itens de segurança, drivers, rede, áudio e impressão não são desligados; nada de serviços, antivírus, Windows Update ou memória virtual.
 - **Impressoras**: lista e impressora padrão, trabalhos na fila, reiniciar spooler e limpar fila.
 - **Segurança**: status do Defender, verificação rápida, assinaturas, firewall e administradores locais.
 - **Relatório para chamado**: TXT na Área de Trabalho com resumo, discos, processos, drivers com erro, inicialização, impressoras, antivírus, firewall e erros recentes. Sem número de série. **Atendimento rápido** gera o relatório e copia o resumo curto para a área de transferência em 1 clique.
@@ -30,6 +30,7 @@ A letra já abre grande. Para mudar: **Administração > Tamanho da letra** (nor
 - O relatório contém nome do PC, usuário e IP. Revise antes de anexar a um chamado.
 - A verificação de nova versão apenas abre a página de releases no GitHub; nada é baixado ou executado automaticamente.
 - Log local das ações em `%LOCALAPPDATA%\PainelSuporte\painel.log`.
+- A otimização grava um manifesto de backup em `%LOCALAPPDATA%\PainelSuporte\otimizacao\manifesto.json` antes de qualquer mudança; atalhos desligados são movidos para a pasta de backup, nunca apagados. **Restaurar tudo** desfaz o que a otimização fez.
 
 ## Requisitos
 

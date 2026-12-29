@@ -1,8 +1,8 @@
 @echo off
 setlocal EnableExtensions EnableDelayedExpansion
 chcp 65001 >nul
-title Painel de Suporte 2.2
-set "VERSAO=2.2.0"
+title Painel de Suporte 2.3
+set "VERSAO=2.3.0"
 set "PAINEL=%~f0"
 rem Pasta local do usuario: nao exige administrador e evita erro de permissao
 rem que acontecia ao gravar em ProgramData sem elevacao.
@@ -487,9 +487,10 @@ echo  4  CHKDSK na reinicializacao
 echo  5  Criar ponto de restauracao
 echo  6  Atualizar politicas de grupo (gpupdate)
 echo  7  Limpeza de disco do Windows (cleanmgr)
+echo  8  PC leve (otimizacao) (novo)
 echo  0  Voltar
 echo.
-choice /c 12345670 /n /m "Escolha: "
+choice /c 123456780 /n /m "Escolha: "
 set "OP=%errorlevel%"
 if "%OP%"=="1" goto reparo_guiado
 if "%OP%"=="2" goto reparo_temp
@@ -498,7 +499,8 @@ if "%OP%"=="4" goto reparo_chkdsk
 if "%OP%"=="5" goto reparo_ponto
 if "%OP%"=="6" goto reparo_gpupdate
 if "%OP%"=="7" goto reparo_cleanmgr
-if "%OP%"=="8" goto menu
+if "%OP%"=="8" goto reparo_leve
+if "%OP%"=="9" goto menu
 goto reparo
 
 :reparo_guiado
@@ -585,6 +587,422 @@ start "" cleanmgr /d C:
 set "COD=%errorlevel%"
 call :resultado "Reparo cleanmgr" %COD%
 goto voltar_sub
+
+
+:reparo_leve
+set "RETORNO=reparo_leve"
+cls
+echo ================= PC LEVE (OTIMIZACAO) =================
+powershell -NoProfile -Command "$os=Get-CimInstance Win32_OperatingSystem -ErrorAction SilentlyContinue; if($os){'RAM livre agora: '+[math]::Round($os.FreePhysicalMemory/1MB,1)+' GB de '+[math]::Round($os.TotalVisibleMemorySize/1MB,1)+' GB'}"
+echo.
+echo  1  Ver quem esta consumindo RAM agora
+echo  2  Desligar programa que inicia com o Windows
+echo  3  Desligar aplicativos em segundo plano
+echo  4  Efeitos visuais leves
+echo  5  Restaurar tudo (desfaz a otimizacao)
+echo  0  Voltar
+echo.
+echo  Nao desliga antivirus, Windows Update, rede nem impressora.
+echo  Tudo que for desligado fica guardado para restaurar na opcao 5.
+echo.
+choice /c 123450 /n /m "Escolha: "
+set "OP=%errorlevel%"
+if "%OP%"=="1" goto reparo_leve_ram
+if "%OP%"=="2" goto reparo_leve_startup
+if "%OP%"=="3" goto reparo_leve_background
+if "%OP%"=="4" goto reparo_leve_visual
+if "%OP%"=="5" goto reparo_leve_restaurar
+if "%OP%"=="6" goto reparo
+goto reparo_leve
+
+:reparo_leve_ram
+cls
+echo ============ QUEM ESTA CONSUMINDO RAM ============
+set "LEVE_ACAO=ram"
+call :ps_leve
+set "COD=%errorlevel%"
+call :resultado "PC leve RAM" %COD%
+goto voltar_sub
+
+:reparo_leve_startup
+cls
+echo ===== DESLIGAR PROGRAMA DA INICIALIZACAO =====
+set "LEVE_ACAO=startup"
+call :ps_leve
+set "COD=%errorlevel%"
+call :resultado "PC leve inicializacao" %COD%
+goto voltar_sub
+
+:reparo_leve_background
+cls
+echo ===== APLICATIVOS EM SEGUNDO PLANO =====
+set "LEVE_ACAO=background"
+call :ps_leve
+set "COD=%errorlevel%"
+call :resultado "PC leve segundo plano" %COD%
+goto voltar_sub
+
+:reparo_leve_visual
+cls
+echo ============ EFEITOS VISUAIS LEVES ============
+set "LEVE_ACAO=visual"
+call :ps_leve
+set "COD=%errorlevel%"
+call :resultado "PC leve efeitos visuais" %COD%
+goto voltar_sub
+
+:reparo_leve_restaurar
+cls
+echo ============ RESTAURAR OTIMIZACAO ============
+set "LEVE_ACAO=restaurar"
+call :ps_leve
+set "COD=%errorlevel%"
+call :resultado "PC leve restaurar" %COD%
+goto voltar_sub
+
+rem A otimizacao roda em PowerShell: o painel grava o script na pasta
+rem local do usuario e executa esse arquivo. O manifesto de backup fica
+rem em %LOCALAPPDATA%\PainelSuporte\otimizacao\manifesto.json
+:ps_leve
+set "LEVE_SCRIPT=%BASE%\otimizacao\pc-leve.ps1"
+if not exist "%BASE%\otimizacao" mkdir "%BASE%\otimizacao" >nul 2>&1
+> "%LEVE_SCRIPT%" echo $ErrorActionPreference = 'Continue'
+>> "%LEVE_SCRIPT%" echo $acao = $env:LEVE_ACAO
+>> "%LEVE_SCRIPT%" echo $pasta = Join-Path $env:BASE 'otimizacao'
+>> "%LEVE_SCRIPT%" echo $pastaAtalhos = Join-Path $pasta 'atalhos'
+>> "%LEVE_SCRIPT%" echo $arquivoManifesto = Join-Path $pasta 'manifesto.json'
+>> "%LEVE_SCRIPT%" echo function Garantir-Pastas {
+>> "%LEVE_SCRIPT%" echo if (-not (Test-Path -LiteralPath $pasta)) { New-Item -ItemType Directory -Path $pasta -Force ^| Out-Null }
+>> "%LEVE_SCRIPT%" echo if (-not (Test-Path -LiteralPath $pastaAtalhos)) { New-Item -ItemType Directory -Path $pastaAtalhos -Force ^| Out-Null }
+>> "%LEVE_SCRIPT%" echo }
+>> "%LEVE_SCRIPT%" echo function Ler-Manifesto {
+>> "%LEVE_SCRIPT%" echo if (-not (Test-Path -LiteralPath $arquivoManifesto)) { return [pscustomobject]@{ versao = 1; itens = @() } }
+>> "%LEVE_SCRIPT%" echo try { $m = Get-Content -LiteralPath $arquivoManifesto -Raw -Encoding UTF8 ^| ConvertFrom-Json }
+>> "%LEVE_SCRIPT%" echo catch { throw 'O arquivo de backup da otimizacao esta ilegivel. Nada foi alterado.' }
+>> "%LEVE_SCRIPT%" echo if ($null -eq $m) { return [pscustomobject]@{ versao = 1; itens = @() } }
+>> "%LEVE_SCRIPT%" echo if ($null -eq $m.itens) { $m.itens = @() } else { $m.itens = @($m.itens ^| Where-Object { $null -ne $_ }) }
+>> "%LEVE_SCRIPT%" echo return $m
+>> "%LEVE_SCRIPT%" echo }
+>> "%LEVE_SCRIPT%" echo function Salvar-Manifesto($m) {
+>> "%LEVE_SCRIPT%" echo Garantir-Pastas
+>> "%LEVE_SCRIPT%" echo if ($null -eq $m.itens) { $m.itens = @() } else { $m.itens = @($m.itens ^| Where-Object { $null -ne $_ }) }
+>> "%LEVE_SCRIPT%" echo $tmp = $arquivoManifesto + '.tmp'
+>> "%LEVE_SCRIPT%" echo $m ^| ConvertTo-Json -Depth 8 ^| Set-Content -LiteralPath $tmp -Encoding UTF8
+>> "%LEVE_SCRIPT%" echo Move-Item -LiteralPath $tmp -Destination $arquivoManifesto -Force
+>> "%LEVE_SCRIPT%" echo }
+>> "%LEVE_SCRIPT%" echo function Mostrar-Ram {
+>> "%LEVE_SCRIPT%" echo $os = Get-CimInstance Win32_OperatingSystem -ErrorAction SilentlyContinue
+>> "%LEVE_SCRIPT%" echo if ($os) {
+>> "%LEVE_SCRIPT%" echo $livre = [math]::Round($os.FreePhysicalMemory / 1MB, 1)
+>> "%LEVE_SCRIPT%" echo $total = [math]::Round($os.TotalVisibleMemorySize / 1MB, 1)
+>> "%LEVE_SCRIPT%" echo 'RAM livre agora: ' + $livre + ' GB de ' + $total + ' GB'
+>> "%LEVE_SCRIPT%" echo }
+>> "%LEVE_SCRIPT%" echo }
+>> "%LEVE_SCRIPT%" echo function Eh-Admin {
+>> "%LEVE_SCRIPT%" echo $id = [Security.Principal.WindowsIdentity]::GetCurrent()
+>> "%LEVE_SCRIPT%" echo $principal = New-Object Security.Principal.WindowsPrincipal($id)
+>> "%LEVE_SCRIPT%" echo return $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+>> "%LEVE_SCRIPT%" echo }
+>> "%LEVE_SCRIPT%" echo function Valor-Registro($chave, $nome) {
+>> "%LEVE_SCRIPT%" echo $item = Get-Item -LiteralPath $chave -ErrorAction SilentlyContinue
+>> "%LEVE_SCRIPT%" echo if ($item -and ($item.GetValueNames() -contains $nome)) {
+>> "%LEVE_SCRIPT%" echo $valor = $item.GetValue($nome, '', [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+>> "%LEVE_SCRIPT%" echo return [pscustomobject]@{ existia = $true; valor = $valor; tipo = $item.GetValueKind($nome).ToString() }
+>> "%LEVE_SCRIPT%" echo }
+>> "%LEVE_SCRIPT%" echo return [pscustomobject]@{ existia = $false; valor = $null; tipo = 'String' }
+>> "%LEVE_SCRIPT%" echo }
+>> "%LEVE_SCRIPT%" echo function Definir-Valor($chave, $nome, $valor, $tipo) {
+>> "%LEVE_SCRIPT%" echo if (-not (Test-Path -LiteralPath $chave)) { New-Item -Path $chave -Force ^| Out-Null }
+>> "%LEVE_SCRIPT%" echo $t = 'String'
+>> "%LEVE_SCRIPT%" echo if (@('String','ExpandString','DWord','QWord','Binary','MultiString') -contains $tipo) { $t = $tipo }
+>> "%LEVE_SCRIPT%" echo New-ItemProperty -LiteralPath $chave -Name $nome -Value $valor -PropertyType $t -Force ^| Out-Null
+>> "%LEVE_SCRIPT%" echo }
+>> "%LEVE_SCRIPT%" echo function Mesma-Entrada($a, $b) {
+>> "%LEVE_SCRIPT%" echo if ($a.tipo -ne $b.tipo) { return $false }
+>> "%LEVE_SCRIPT%" echo if ($a.tipo -eq 'startup-atalho') { return ($a.arquivoOriginal -eq $b.arquivoOriginal) }
+>> "%LEVE_SCRIPT%" echo if ($a.tipo -eq 'startup-registro') { return ($a.chave -eq $b.chave -and $a.nome -eq $b.nome) }
+>> "%LEVE_SCRIPT%" echo return $true
+>> "%LEVE_SCRIPT%" echo }
+>> "%LEVE_SCRIPT%" echo function Adicionar-Entrada($m, $entrada) {
+>> "%LEVE_SCRIPT%" echo foreach ($existente in @($m.itens)) {
+>> "%LEVE_SCRIPT%" echo if (Mesma-Entrada $existente $entrada) { return $false }
+>> "%LEVE_SCRIPT%" echo }
+>> "%LEVE_SCRIPT%" echo $m.itens = @($m.itens) + $entrada
+>> "%LEVE_SCRIPT%" echo Salvar-Manifesto $m
+>> "%LEVE_SCRIPT%" echo return $true
+>> "%LEVE_SCRIPT%" echo }
+>> "%LEVE_SCRIPT%" echo function Remover-Entrada($m, $entrada) {
+>> "%LEVE_SCRIPT%" echo $m.itens = @($m.itens ^| Where-Object { -not (Mesma-Entrada $_ $entrada) })
+>> "%LEVE_SCRIPT%" echo Salvar-Manifesto $m
+>> "%LEVE_SCRIPT%" echo }
+>> "%LEVE_SCRIPT%" echo function Ja-Desligado($prefixo, $grupo, $nome) {
+>> "%LEVE_SCRIPT%" echo $chave = $prefixo + ':\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\' + $grupo
+>> "%LEVE_SCRIPT%" echo $v = Valor-Registro $chave $nome
+>> "%LEVE_SCRIPT%" echo if ($v.existia -and $v.valor -is [byte[]] -and $v.valor.Length -gt 0 -and $v.valor[0] -eq 3) { return $true }
+>> "%LEVE_SCRIPT%" echo return $false
+>> "%LEVE_SCRIPT%" echo }
+>> "%LEVE_SCRIPT%" echo try {
+>> "%LEVE_SCRIPT%" echo if ($acao -eq 'ram') {
+>> "%LEVE_SCRIPT%" echo Mostrar-Ram
+>> "%LEVE_SCRIPT%" echo ''
+>> "%LEVE_SCRIPT%" echo 'Programas que mais consomem RAM agora (somando todas as janelas):'
+>> "%LEVE_SCRIPT%" echo Get-Process ^| Group-Object ProcessName ^| ForEach-Object {
+>> "%LEVE_SCRIPT%" echo [pscustomobject]@{ Programa = $_.Name; Processos = $_.Count; MemoriaMB = [math]::Round((($_.Group ^| Measure-Object WorkingSet64 -Sum).Sum) / 1MB) }
+>> "%LEVE_SCRIPT%" echo } ^| Sort-Object MemoriaMB -Descending ^| Select-Object -First 15 ^| Format-Table -AutoSize
+>> "%LEVE_SCRIPT%" echo 'A soma pode passar da RAM total porque programas compartilham memoria.'
+>> "%LEVE_SCRIPT%" echo 'Para fechar um programa travado: Diagnostico, opcao F.'
+>> "%LEVE_SCRIPT%" echo exit 0
+>> "%LEVE_SCRIPT%" echo }
+>> "%LEVE_SCRIPT%" echo if ($acao -eq 'startup') {
+>> "%LEVE_SCRIPT%" echo Mostrar-Ram
+>> "%LEVE_SCRIPT%" echo 'Desligar da inicializacao so faz efeito depois de reiniciar o computador.'
+>> "%LEVE_SCRIPT%" echo 'O programa continua instalado, so nao abre sozinho.'
+>> "%LEVE_SCRIPT%" echo ''
+>> "%LEVE_SCRIPT%" echo $lista = @()
+>> "%LEVE_SCRIPT%" echo $chaves = @(
+>> "%LEVE_SCRIPT%" echo [pscustomobject]@{ Chave = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'; Origem = 'Seu usuario'; Maquina = $false; Prefixo = 'HKCU' },
+>> "%LEVE_SCRIPT%" echo [pscustomobject]@{ Chave = 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Run'; Origem = 'Maquina (todos os usuarios)'; Maquina = $true; Prefixo = 'HKLM' },
+>> "%LEVE_SCRIPT%" echo [pscustomobject]@{ Chave = 'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Run'; Origem = 'Maquina (todos os usuarios)'; Maquina = $true; Prefixo = 'HKLM' }
+>> "%LEVE_SCRIPT%" echo )
+>> "%LEVE_SCRIPT%" echo foreach ($c in $chaves) {
+>> "%LEVE_SCRIPT%" echo $item = Get-Item -LiteralPath $c.Chave -ErrorAction SilentlyContinue
+>> "%LEVE_SCRIPT%" echo if (-not $item) { continue }
+>> "%LEVE_SCRIPT%" echo foreach ($nome in $item.GetValueNames()) {
+>> "%LEVE_SCRIPT%" echo if ([string]::IsNullOrWhiteSpace($nome)) { continue }
+>> "%LEVE_SCRIPT%" echo $v = Valor-Registro $c.Chave $nome
+>> "%LEVE_SCRIPT%" echo $lista += [pscustomobject]@{ Nome = $nome; Origem = $c.Origem; Maquina = $c.Maquina; TipoItem = 'registro'; Chave = $c.Chave; Valor = [string]$v.valor; ValorTipo = $v.tipo; Arquivo = ''; JaDesligado = (Ja-Desligado $c.Prefixo 'Run' $nome) }
+>> "%LEVE_SCRIPT%" echo }
+>> "%LEVE_SCRIPT%" echo }
+>> "%LEVE_SCRIPT%" echo $pastas = @(
+>> "%LEVE_SCRIPT%" echo [pscustomobject]@{ Caminho = [Environment]::GetFolderPath('Startup'); Origem = 'Pasta Inicializacao (seu usuario)'; Maquina = $false; Prefixo = 'HKCU' },
+>> "%LEVE_SCRIPT%" echo [pscustomobject]@{ Caminho = [Environment]::GetFolderPath('CommonStartup'); Origem = 'Pasta Inicializacao (maquina)'; Maquina = $true; Prefixo = 'HKLM' }
+>> "%LEVE_SCRIPT%" echo )
+>> "%LEVE_SCRIPT%" echo foreach ($p in $pastas) {
+>> "%LEVE_SCRIPT%" echo if (-not $p.Caminho -or -not (Test-Path -LiteralPath $p.Caminho)) { continue }
+>> "%LEVE_SCRIPT%" echo foreach ($arq in (Get-ChildItem -LiteralPath $p.Caminho -File -ErrorAction SilentlyContinue)) {
+>> "%LEVE_SCRIPT%" echo if ($arq.Name -eq 'desktop.ini') { continue }
+>> "%LEVE_SCRIPT%" echo $lista += [pscustomobject]@{ Nome = $arq.BaseName; Origem = $p.Origem; Maquina = $p.Maquina; TipoItem = 'atalho'; Chave = ''; Valor = $arq.FullName; ValorTipo = ''; Arquivo = $arq.FullName; JaDesligado = (Ja-Desligado $p.Prefixo 'StartupFolder' $arq.Name) }
+>> "%LEVE_SCRIPT%" echo }
+>> "%LEVE_SCRIPT%" echo }
+>> "%LEVE_SCRIPT%" echo if ($lista.Count -eq 0) { 'Nenhum programa de inicializacao encontrado.'; exit 0 }
+>> "%LEVE_SCRIPT%" echo $admin = Eh-Admin
+>> "%LEVE_SCRIPT%" echo for ($i = 0; $i -lt $lista.Count; $i++) {
+>> "%LEVE_SCRIPT%" echo $it = $lista[$i]
+>> "%LEVE_SCRIPT%" echo $marca = ''
+>> "%LEVE_SCRIPT%" echo if ($it.JaDesligado) { $marca = ' (ja desligado)' }
+>> "%LEVE_SCRIPT%" echo ' ' + ($i + 1) + '. ' + $it.Nome + ' [' + $it.Origem + ']' + $marca
+>> "%LEVE_SCRIPT%" echo $detalhe = $it.Valor
+>> "%LEVE_SCRIPT%" echo if ($detalhe.Length -gt 100) { $detalhe = $detalhe.Substring(0, 100) + '...' }
+>> "%LEVE_SCRIPT%" echo '     ' + $detalhe
+>> "%LEVE_SCRIPT%" echo }
+>> "%LEVE_SCRIPT%" echo if (-not $admin) {
+>> "%LEVE_SCRIPT%" echo ''
+>> "%LEVE_SCRIPT%" echo 'Itens da maquina precisam de Administrador: volte ao menu principal'
+>> "%LEVE_SCRIPT%" echo 'e aperte a tecla A para reabrir o painel como administrador.'
+>> "%LEVE_SCRIPT%" echo }
+>> "%LEVE_SCRIPT%" echo ''
+>> "%LEVE_SCRIPT%" echo $txt = (Read-Host 'Numero do programa para desligar (0 para cancelar)').Trim()
+>> "%LEVE_SCRIPT%" echo if ($txt -notmatch '^^[0-9]+$') { 'Numero invalido. Nada foi alterado.'; exit 2 }
+>> "%LEVE_SCRIPT%" echo $num = [int]$txt
+>> "%LEVE_SCRIPT%" echo if ($num -eq 0) { 'Cancelado. Nada foi alterado.'; exit 0 }
+>> "%LEVE_SCRIPT%" echo if ($num -gt $lista.Count) { 'Numero fora da lista. Nada foi alterado.'; exit 2 }
+>> "%LEVE_SCRIPT%" echo $esc = $lista[$num - 1]
+>> "%LEVE_SCRIPT%" echo if ($esc.JaDesligado) { 'Esse programa ja esta desligado da inicializacao. Nada foi alterado.'; exit 0 }
+>> "%LEVE_SCRIPT%" echo $texto = ($esc.Nome + ' ' + $esc.Valor).ToLower()
+>> "%LEVE_SCRIPT%" echo $protegidos = @('defender','antivirus','anti-virus','seguranca','security','firewall','driver','realtek','nvidia','intel','amd','audio','sound','vpn','ethernet','wireless','bluetooth','printer','impressora','spool','epson','canon','brother','logitech','synaptics','touchpad','fingerprint','biometr','windows update')
+>> "%LEVE_SCRIPT%" echo foreach ($palavra in $protegidos) {
+>> "%LEVE_SCRIPT%" echo if ($texto.Contains($palavra)) { 'Esse item parece ser de seguranca, driver, rede, audio ou impressora e nao sera desligado aqui: ' + $esc.Nome; exit 2 }
+>> "%LEVE_SCRIPT%" echo }
+>> "%LEVE_SCRIPT%" echo $avisos = @('teams','onedrive','outlook','skype','zoom','slack','whatsapp','telegram','discord','spotify')
+>> "%LEVE_SCRIPT%" echo foreach ($palavra in $avisos) {
+>> "%LEVE_SCRIPT%" echo if ($texto.Contains($palavra)) { 'Aviso: esse programa nao vai abrir sozinho ao ligar o computador, e avisos dele podem atrasar ate voce abrir manualmente.' }
+>> "%LEVE_SCRIPT%" echo }
+>> "%LEVE_SCRIPT%" echo if ($esc.Maquina -and -not $admin) {
+>> "%LEVE_SCRIPT%" echo 'Esse item e da maquina e precisa de Administrador.'
+>> "%LEVE_SCRIPT%" echo 'Volte ao menu principal e aperte a tecla A para reabrir como administrador.'
+>> "%LEVE_SCRIPT%" echo exit 3
+>> "%LEVE_SCRIPT%" echo }
+>> "%LEVE_SCRIPT%" echo ''
+>> "%LEVE_SCRIPT%" echo 'Programa escolhido: ' + $esc.Nome + ' [' + $esc.Origem + ']'
+>> "%LEVE_SCRIPT%" echo 'Detalhe: ' + $esc.Valor
+>> "%LEVE_SCRIPT%" echo $conf = Read-Host 'Digite SIM para desligar da inicializacao'
+>> "%LEVE_SCRIPT%" echo if ($conf.Trim() -ne 'SIM') { 'Cancelado. Nada foi alterado.'; exit 0 }
+>> "%LEVE_SCRIPT%" echo $m = Ler-Manifesto
+>> "%LEVE_SCRIPT%" echo Garantir-Pastas
+>> "%LEVE_SCRIPT%" echo if ($esc.TipoItem -eq 'registro') {
+>> "%LEVE_SCRIPT%" echo $entrada = [pscustomobject]@{ tipo = 'startup-registro'; chave = $esc.Chave; nome = $esc.Nome; valor = $esc.Valor; valorTipo = $esc.ValorTipo; origem = $esc.Origem; quando = (Get-Date -Format 'yyyy-MM-dd HH:mm:ss') }
+>> "%LEVE_SCRIPT%" echo } else {
+>> "%LEVE_SCRIPT%" echo $baseNome = [IO.Path]::GetFileNameWithoutExtension($esc.Arquivo)
+>> "%LEVE_SCRIPT%" echo $extensao = [IO.Path]::GetExtension($esc.Arquivo)
+>> "%LEVE_SCRIPT%" echo $destino = Join-Path $pastaAtalhos ($baseNome + '-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + $extensao)
+>> "%LEVE_SCRIPT%" echo $contador = 1
+>> "%LEVE_SCRIPT%" echo while (Test-Path -LiteralPath $destino) {
+>> "%LEVE_SCRIPT%" echo $destino = Join-Path $pastaAtalhos ($baseNome + '-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + $contador + $extensao)
+>> "%LEVE_SCRIPT%" echo $contador++
+>> "%LEVE_SCRIPT%" echo }
+>> "%LEVE_SCRIPT%" echo $entrada = [pscustomobject]@{ tipo = 'startup-atalho'; arquivoOriginal = $esc.Arquivo; arquivoBackup = $destino; nome = $esc.Nome; origem = $esc.Origem; quando = (Get-Date -Format 'yyyy-MM-dd HH:mm:ss') }
+>> "%LEVE_SCRIPT%" echo }
+>> "%LEVE_SCRIPT%" echo $adicionou = Adicionar-Entrada $m $entrada
+>> "%LEVE_SCRIPT%" echo try {
+>> "%LEVE_SCRIPT%" echo if ($esc.TipoItem -eq 'registro') {
+>> "%LEVE_SCRIPT%" echo Remove-ItemProperty -LiteralPath $esc.Chave -Name $esc.Nome -ErrorAction Stop
+>> "%LEVE_SCRIPT%" echo $confere = Valor-Registro $esc.Chave $esc.Nome
+>> "%LEVE_SCRIPT%" echo if ($confere.existia) { throw 'O item continua na inicializacao.' }
+>> "%LEVE_SCRIPT%" echo } else {
+>> "%LEVE_SCRIPT%" echo Move-Item -LiteralPath $esc.Arquivo -Destination $entrada.arquivoBackup -ErrorAction Stop
+>> "%LEVE_SCRIPT%" echo if ((Test-Path -LiteralPath $esc.Arquivo) -or -not (Test-Path -LiteralPath $entrada.arquivoBackup)) { throw 'Nao foi possivel guardar o atalho no backup.' }
+>> "%LEVE_SCRIPT%" echo }
+>> "%LEVE_SCRIPT%" echo } catch {
+>> "%LEVE_SCRIPT%" echo if ($adicionou) { Remover-Entrada $m $entrada }
+>> "%LEVE_SCRIPT%" echo 'Nao foi possivel desligar: ' + $_.Exception.Message
+>> "%LEVE_SCRIPT%" echo exit 1
+>> "%LEVE_SCRIPT%" echo }
+>> "%LEVE_SCRIPT%" echo 'Desligado da inicializacao: ' + $esc.Nome
+>> "%LEVE_SCRIPT%" echo 'Ele continua instalado. O efeito aparece depois de reiniciar.'
+>> "%LEVE_SCRIPT%" echo 'Para religar: Reparo, PC leve, opcao 5 Restaurar tudo.'
+>> "%LEVE_SCRIPT%" echo Mostrar-Ram
+>> "%LEVE_SCRIPT%" echo exit 0
+>> "%LEVE_SCRIPT%" echo }
+>> "%LEVE_SCRIPT%" echo if ($acao -eq 'background') {
+>> "%LEVE_SCRIPT%" echo Mostrar-Ram
+>> "%LEVE_SCRIPT%" echo 'Isso desliga aplicativos em segundo plano do seu usuario.'
+>> "%LEVE_SCRIPT%" echo 'No Windows 11 pode nao afetar todos os aplicativos.'
+>> "%LEVE_SCRIPT%" echo 'O efeito pode exigir sair e entrar de novo no Windows.'
+>> "%LEVE_SCRIPT%" echo $chave = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\BackgroundAccessApplications'
+>> "%LEVE_SCRIPT%" echo $atual = Valor-Registro $chave 'GlobalUserDisabled'
+>> "%LEVE_SCRIPT%" echo if ($atual.existia -and $atual.valor -eq 1) { 'Os aplicativos em segundo plano ja estao desligados.'; exit 0 }
+>> "%LEVE_SCRIPT%" echo $conf = Read-Host 'Digite SIM para desligar'
+>> "%LEVE_SCRIPT%" echo if ($conf.Trim() -ne 'SIM') { 'Cancelado. Nada foi alterado.'; exit 0 }
+>> "%LEVE_SCRIPT%" echo $m = Ler-Manifesto
+>> "%LEVE_SCRIPT%" echo $entrada = [pscustomobject]@{ tipo = 'segundo-plano'; chave = $chave; nome = 'GlobalUserDisabled'; existia = [bool]$atual.existia; valor = $atual.valor; valorTipo = $atual.tipo; quando = (Get-Date -Format 'yyyy-MM-dd HH:mm:ss') }
+>> "%LEVE_SCRIPT%" echo $adicionou = Adicionar-Entrada $m $entrada
+>> "%LEVE_SCRIPT%" echo try {
+>> "%LEVE_SCRIPT%" echo Definir-Valor $chave 'GlobalUserDisabled' 1 'DWord'
+>> "%LEVE_SCRIPT%" echo $confere = Valor-Registro $chave 'GlobalUserDisabled'
+>> "%LEVE_SCRIPT%" echo if (-not $confere.existia -or [int]$confere.valor -ne 1) { throw 'A configuracao nao foi aplicada.' }
+>> "%LEVE_SCRIPT%" echo } catch {
+>> "%LEVE_SCRIPT%" echo if ($adicionou) { Remover-Entrada $m $entrada }
+>> "%LEVE_SCRIPT%" echo 'Nao foi possivel desligar: ' + $_.Exception.Message
+>> "%LEVE_SCRIPT%" echo exit 1
+>> "%LEVE_SCRIPT%" echo }
+>> "%LEVE_SCRIPT%" echo 'Aplicativos em segundo plano desligados para o seu usuario.'
+>> "%LEVE_SCRIPT%" echo 'Para voltar como estava: Reparo, PC leve, opcao 5 Restaurar tudo.'
+>> "%LEVE_SCRIPT%" echo exit 0
+>> "%LEVE_SCRIPT%" echo }
+>> "%LEVE_SCRIPT%" echo if ($acao -eq 'visual') {
+>> "%LEVE_SCRIPT%" echo Mostrar-Ram
+>> "%LEVE_SCRIPT%" echo 'Isso deixa os efeitos visuais leves: menos animacao, sombra e transparencia.'
+>> "%LEVE_SCRIPT%" echo 'A aparencia do Windows muda e pode exigir sair e entrar de novo.'
+>> "%LEVE_SCRIPT%" echo $alvos = @(
+>> "%LEVE_SCRIPT%" echo [pscustomobject]@{ chave = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\VisualEffects'; nome = 'VisualFXSetting'; novoValor = 2 },
+>> "%LEVE_SCRIPT%" echo [pscustomobject]@{ chave = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'; nome = 'EnableTransparency'; novoValor = 0 }
+>> "%LEVE_SCRIPT%" echo )
+>> "%LEVE_SCRIPT%" echo $valores = @()
+>> "%LEVE_SCRIPT%" echo foreach ($alvo in $alvos) {
+>> "%LEVE_SCRIPT%" echo $atual = Valor-Registro $alvo.chave $alvo.nome
+>> "%LEVE_SCRIPT%" echo $valores += [pscustomobject]@{ chave = $alvo.chave; nome = $alvo.nome; existia = [bool]$atual.existia; valor = $atual.valor; valorTipo = $atual.tipo }
+>> "%LEVE_SCRIPT%" echo }
+>> "%LEVE_SCRIPT%" echo $conf = Read-Host 'Digite SIM para aplicar os efeitos visuais leves'
+>> "%LEVE_SCRIPT%" echo if ($conf.Trim() -ne 'SIM') { 'Cancelado. Nada foi alterado.'; exit 0 }
+>> "%LEVE_SCRIPT%" echo $m = Ler-Manifesto
+>> "%LEVE_SCRIPT%" echo $entrada = [pscustomobject]@{ tipo = 'efeitos-visuais'; valores = $valores; quando = (Get-Date -Format 'yyyy-MM-dd HH:mm:ss') }
+>> "%LEVE_SCRIPT%" echo $adicionou = Adicionar-Entrada $m $entrada
+>> "%LEVE_SCRIPT%" echo try {
+>> "%LEVE_SCRIPT%" echo foreach ($alvo in $alvos) { Definir-Valor $alvo.chave $alvo.nome $alvo.novoValor 'DWord' }
+>> "%LEVE_SCRIPT%" echo $confere = Valor-Registro $alvos[0].chave $alvos[0].nome
+>> "%LEVE_SCRIPT%" echo if (-not $confere.existia -or [int]$confere.valor -ne 2) { throw 'A configuracao nao foi aplicada.' }
+>> "%LEVE_SCRIPT%" echo } catch {
+>> "%LEVE_SCRIPT%" echo if ($adicionou) { Remover-Entrada $m $entrada }
+>> "%LEVE_SCRIPT%" echo 'Nao foi possivel aplicar: ' + $_.Exception.Message
+>> "%LEVE_SCRIPT%" echo exit 1
+>> "%LEVE_SCRIPT%" echo }
+>> "%LEVE_SCRIPT%" echo 'Efeitos visuais leves aplicados.'
+>> "%LEVE_SCRIPT%" echo 'Se nao mudar na hora, saia e entre de novo no Windows.'
+>> "%LEVE_SCRIPT%" echo 'Para voltar como estava: Reparo, PC leve, opcao 5 Restaurar tudo.'
+>> "%LEVE_SCRIPT%" echo exit 0
+>> "%LEVE_SCRIPT%" echo }
+>> "%LEVE_SCRIPT%" echo if ($acao -eq 'restaurar') {
+>> "%LEVE_SCRIPT%" echo $m = Ler-Manifesto
+>> "%LEVE_SCRIPT%" echo $itens = @($m.itens)
+>> "%LEVE_SCRIPT%" echo if ($itens.Count -eq 0) { 'Nada para restaurar. A otimizacao ainda nao desligou nada neste computador.'; exit 0 }
+>> "%LEVE_SCRIPT%" echo 'Itens guardados para restaurar: ' + $itens.Count
+>> "%LEVE_SCRIPT%" echo foreach ($e in $itens) {
+>> "%LEVE_SCRIPT%" echo if ($e.tipo -eq 'startup-registro') { ' - Inicializacao: ' + $e.nome }
+>> "%LEVE_SCRIPT%" echo elseif ($e.tipo -eq 'startup-atalho') { ' - Inicializacao (atalho): ' + $e.nome }
+>> "%LEVE_SCRIPT%" echo elseif ($e.tipo -eq 'segundo-plano') { ' - Aplicativos em segundo plano' }
+>> "%LEVE_SCRIPT%" echo elseif ($e.tipo -eq 'efeitos-visuais') { ' - Efeitos visuais' }
+>> "%LEVE_SCRIPT%" echo else { ' - ' + $e.tipo }
+>> "%LEVE_SCRIPT%" echo }
+>> "%LEVE_SCRIPT%" echo $conf = Read-Host 'Digite SIM para restaurar tudo'
+>> "%LEVE_SCRIPT%" echo if ($conf.Trim() -ne 'SIM') { 'Cancelado. Nada foi alterado.'; exit 0 }
+>> "%LEVE_SCRIPT%" echo $admin = Eh-Admin
+>> "%LEVE_SCRIPT%" echo $comum = [Environment]::GetFolderPath('CommonStartup')
+>> "%LEVE_SCRIPT%" echo $restantes = @()
+>> "%LEVE_SCRIPT%" echo $ok = 0
+>> "%LEVE_SCRIPT%" echo $falhas = @()
+>> "%LEVE_SCRIPT%" echo for ($i = $itens.Count - 1; $i -ge 0; $i--) {
+>> "%LEVE_SCRIPT%" echo $e = $itens[$i]
+>> "%LEVE_SCRIPT%" echo try {
+>> "%LEVE_SCRIPT%" echo if ($e.tipo -eq 'startup-registro') {
+>> "%LEVE_SCRIPT%" echo if ($e.chave -like 'HKLM:*' -and -not $admin) { throw 'precisa de Administrador: volte ao menu principal e aperte a tecla A' }
+>> "%LEVE_SCRIPT%" echo Definir-Valor $e.chave $e.nome $e.valor $e.valorTipo
+>> "%LEVE_SCRIPT%" echo $confere = Valor-Registro $e.chave $e.nome
+>> "%LEVE_SCRIPT%" echo if (-not $confere.existia) { throw 'o item nao voltou para a inicializacao' }
+>> "%LEVE_SCRIPT%" echo 'Restaurado: inicializacao de ' + $e.nome
+>> "%LEVE_SCRIPT%" echo } elseif ($e.tipo -eq 'startup-atalho') {
+>> "%LEVE_SCRIPT%" echo if ($comum -and $e.arquivoOriginal.StartsWith($comum) -and -not $admin) { throw 'precisa de Administrador: volte ao menu principal e aperte a tecla A' }
+>> "%LEVE_SCRIPT%" echo if (-not (Test-Path -LiteralPath $e.arquivoBackup)) { throw 'o atalho guardado no backup nao foi encontrado' }
+>> "%LEVE_SCRIPT%" echo if (Test-Path -LiteralPath $e.arquivoOriginal) { throw 'ja existe um arquivo no lugar original' }
+>> "%LEVE_SCRIPT%" echo $pastaOriginal = Split-Path -Parent $e.arquivoOriginal
+>> "%LEVE_SCRIPT%" echo if (-not (Test-Path -LiteralPath $pastaOriginal)) { New-Item -ItemType Directory -Path $pastaOriginal -Force ^| Out-Null }
+>> "%LEVE_SCRIPT%" echo Move-Item -LiteralPath $e.arquivoBackup -Destination $e.arquivoOriginal -ErrorAction Stop
+>> "%LEVE_SCRIPT%" echo 'Restaurado: atalho de inicializacao de ' + $e.nome
+>> "%LEVE_SCRIPT%" echo } elseif ($e.tipo -eq 'segundo-plano') {
+>> "%LEVE_SCRIPT%" echo if ($e.existia) { Definir-Valor $e.chave $e.nome $e.valor $e.valorTipo }
+>> "%LEVE_SCRIPT%" echo elseif ((Valor-Registro $e.chave $e.nome).existia) { Remove-ItemProperty -LiteralPath $e.chave -Name $e.nome -ErrorAction Stop }
+>> "%LEVE_SCRIPT%" echo 'Restaurado: aplicativos em segundo plano'
+>> "%LEVE_SCRIPT%" echo } elseif ($e.tipo -eq 'efeitos-visuais') {
+>> "%LEVE_SCRIPT%" echo foreach ($v in @($e.valores ^| Where-Object { $null -ne $_ })) {
+>> "%LEVE_SCRIPT%" echo if ($v.existia) { Definir-Valor $v.chave $v.nome $v.valor $v.valorTipo }
+>> "%LEVE_SCRIPT%" echo elseif ((Valor-Registro $v.chave $v.nome).existia) { Remove-ItemProperty -LiteralPath $v.chave -Name $v.nome -ErrorAction Stop }
+>> "%LEVE_SCRIPT%" echo }
+>> "%LEVE_SCRIPT%" echo 'Restaurado: efeitos visuais'
+>> "%LEVE_SCRIPT%" echo } else {
+>> "%LEVE_SCRIPT%" echo throw 'tipo desconhecido no backup'
+>> "%LEVE_SCRIPT%" echo }
+>> "%LEVE_SCRIPT%" echo $ok++
+>> "%LEVE_SCRIPT%" echo } catch {
+>> "%LEVE_SCRIPT%" echo $restantes += $e
+>> "%LEVE_SCRIPT%" echo $falhas += ($e.tipo + ': ' + $_.Exception.Message)
+>> "%LEVE_SCRIPT%" echo }
+>> "%LEVE_SCRIPT%" echo }
+>> "%LEVE_SCRIPT%" echo $m.itens = @($restantes)
+>> "%LEVE_SCRIPT%" echo Salvar-Manifesto $m
+>> "%LEVE_SCRIPT%" echo ''
+>> "%LEVE_SCRIPT%" echo 'Restaurados: ' + $ok + ' de ' + $itens.Count
+>> "%LEVE_SCRIPT%" echo if ($falhas.Count -gt 0) {
+>> "%LEVE_SCRIPT%" echo 'Nao foi possivel restaurar:'
+>> "%LEVE_SCRIPT%" echo foreach ($f in $falhas) { ' - ' + $f }
+>> "%LEVE_SCRIPT%" echo 'Esses itens continuam guardados para tentar de novo.'
+>> "%LEVE_SCRIPT%" echo exit 1
+>> "%LEVE_SCRIPT%" echo }
+>> "%LEVE_SCRIPT%" echo 'Tudo restaurado. Reinicie o computador para o efeito completo.'
+>> "%LEVE_SCRIPT%" echo Mostrar-Ram
+>> "%LEVE_SCRIPT%" echo exit 0
+>> "%LEVE_SCRIPT%" echo }
+>> "%LEVE_SCRIPT%" echo 'Opcao de otimizacao desconhecida.'
+>> "%LEVE_SCRIPT%" echo exit 2
+>> "%LEVE_SCRIPT%" echo } catch {
+>> "%LEVE_SCRIPT%" echo 'Erro: ' + $_.Exception.Message
+>> "%LEVE_SCRIPT%" echo exit 1
+>> "%LEVE_SCRIPT%" echo }
+if not exist "%LEVE_SCRIPT%" goto ps_leve_falha
+powershell -NoProfile -Command "try{$s=Get-Content -LiteralPath $env:LEVE_SCRIPT -Raw -Encoding UTF8; & ([scriptblock]::Create($s))}catch{Write-Host ('Erro: '+$_.Exception.Message); exit 1}"
+set "COD=%errorlevel%"
+exit /b %COD%
+:ps_leve_falha
+echo Nao foi possivel preparar a otimizacao nesta pasta: %BASE%\otimizacao
+exit /b 1
 
 :impressoras
 set "RETORNO=impressoras"
